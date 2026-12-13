@@ -1,0 +1,29 @@
+name: pr-body
+
+# 実装の PR（issue-<番号> から）の本文を、Issue と照らして検査する（.ccsdd/docs/reference/process/gates.md の「実装の PR の本文の検査」。オプションは .ccsdd/docs/reference/tools/gate-checker.md の「使い方」）。
+# 段階 7 には実装の Issue と実装の PR が無い。段階 8 以降の実装の PR のために置く
+# 本文を直したときにも検査し直すため、edited でも動かす
+# 検査の手順は actions の部品 pr-body にある（https://github.com/k3-ccsdd-ecosystem/actions）
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  pr-body:
+    name: pr-body
+    if: startsWith(github.head_ref, 'issue-')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 実装の PR の本文を、Issue とその段階で検査する（gate-check --pr-body）
+        uses: k3-ccsdd-ecosystem/actions/pr-body@7c7ff9f71baf28fee3a8505874ec240671f0287f
+        with:
+          github-token: ${{ github.token }}
