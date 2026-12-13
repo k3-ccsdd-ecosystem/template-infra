@@ -1,0 +1,51 @@
+name: ci
+
+# PR の種類（.ccsdd/docs/reference/process/gates.md の「PR ごとの検査」）: 実装の PR は issue-<番号>、判定の PR は stage-<n> から、その他の PR はそれ以外のブランチから出る。
+# 実装の PR の本文の検査は pr-body.yml にある（本文の編集でも動かすため）
+# 雛形の種類によらない検査は actions の部品を呼ぶ（https://github.com/k3-ccsdd-ecosystem/actions）。部品の入力と版の上げ方は actions の README
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  core-lock:
+    name: core-lock
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: product
+          persist-credentials: false
+      - name: 配布物（.ccsdd/ と .claude/）が core.lock と一致する（sync-core --check）
+        uses: k3-ccsdd-ecosystem/actions/core-lock@7c7ff9f71baf28fee3a8505874ec240671f0287f
+        with:
+          type: infra
+
+  gate-check:
+    name: gate-check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # 差分の起点（PR の base の先端、push の前のコミット）とのマージベースと、判定記録の「対象」のコミットを読むため、履歴をすべて取る
+          fetch-depth: 0
+          persist-credentials: false
+      - name: 成果物と判定記録を検査する（gate-check --pr-check）
+        uses: k3-ccsdd-ecosystem/actions/gate-check@7c7ff9f71baf28fee3a8505874ec240671f0287f
+
+  stage-issues:
+    name: stage-issues
+    # 判定の PR（stage-<n> から）で、段階の実装の Issue がすべて閉じている（core の L89）
+    if: github.event_name == 'pull_request' && startsWith(github.head_ref, 'stage-')
+    runs-on: ubuntu-latest
+    permissions:
+      issues: read
+    steps:
+      - name: ラベル stage-<n> の開いている Issue が 0 件
+        uses: k3-ccsdd-ecosystem/actions/stage-issues@7c7ff9f71baf28fee3a8505874ec240671f0287f
+        with:
+          github-token: ${{ github.token }}

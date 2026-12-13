@@ -1,0 +1,23 @@
+name: close-issues
+
+# 既定のブランチ以外（stage-<n>）への PR のマージでは、GitHub は closing keywords で Issue を閉じない。
+# マージした PR の本文の closing keywords（Closes #<番号> など）の Issue を、この workflow が閉じる
+# 閉じる手順は actions の部品 close-issues にある（https://github.com/k3-ccsdd-ecosystem/actions）
+on:
+  pull_request:
+    types: [closed]
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  close-issues:
+    name: close-issues
+    if: github.event.pull_request.merged && github.event.pull_request.base.ref != github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    steps:
+      - name: 本文の closing keywords の Issue を閉じる
+        uses: k3-ccsdd-ecosystem/actions/close-issues@7c7ff9f71baf28fee3a8505874ec240671f0287f
+        with:
+          github-token: ${{ github.token }}
