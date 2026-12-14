@@ -21,7 +21,7 @@ jobs:
           path: product
           persist-credentials: false
       - name: 配布物（.ccsdd/ と .claude/）が core.lock と一致する（sync-core --check）
-        uses: k3-ccsdd-ecosystem/actions/core-lock@7c7ff9f71baf28fee3a8505874ec240671f0287f
+        uses: k3-ccsdd-ecosystem/actions/core-lock@327ef2fcf3e894e64e6fba3272da19d19508d17a
         with:
           type: infra
 
@@ -35,7 +35,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: 成果物と判定記録を検査する（gate-check --pr-check）
-        uses: k3-ccsdd-ecosystem/actions/gate-check@7c7ff9f71baf28fee3a8505874ec240671f0287f
+        uses: k3-ccsdd-ecosystem/actions/gate-check@327ef2fcf3e894e64e6fba3272da19d19508d17a
 
   stage-issues:
     name: stage-issues
@@ -46,6 +46,45 @@ jobs:
       issues: read
     steps:
       - name: ラベル stage-<n> の開いている Issue が 0 件
-        uses: k3-ccsdd-ecosystem/actions/stage-issues@7c7ff9f71baf28fee3a8505874ec240671f0287f
+        uses: k3-ccsdd-ecosystem/actions/stage-issues@327ef2fcf3e894e64e6fba3272da19d19508d17a
         with:
+          github-token: ${{ github.token }}
+
+  iac-check:
+    name: iac-check
+    # IaC の静的検査（.ccsdd/docs/reference/process/gates.md の「IaC の検査（infra）」）。認証情報を使わない。envs/ の下に環境が無ければ検査せずに合格する
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 整形、backend なしの初期化と検証、tflint
+        uses: k3-ccsdd-ecosystem/actions/terraform-check@327ef2fcf3e894e64e6fba3272da19d19508d17a
+        with:
+          github-token: ${{ github.token }}
+
+  plan:
+    name: plan
+    # 同じリポジトリのブランチからの PR だけで動かす。フォークからの PR では skipped（core の L297）。pull_request_target は使わない
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: plan 用のロールを OIDC で引き受ける（環境があるときだけ）
+        if: hashFiles('envs/*/*.tf') != ''
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: 環境ごとに plan し、要約を PR に出す
+        uses: k3-ccsdd-ecosystem/actions/terraform-plan@327ef2fcf3e894e64e6fba3272da19d19508d17a
+        with:
+          state-bucket: ${{ secrets.TF_STATE_BUCKET }}
           github-token: ${{ github.token }}

@@ -32,7 +32,9 @@
           { "context": "core-lock", "integration_id": 15368 },
           { "context": "gate-check", "integration_id": 15368 },
           { "context": "stage-issues", "integration_id": 15368 },
-          { "context": "pr-body", "integration_id": 15368 }
+          { "context": "pr-body", "integration_id": 15368 },
+          { "context": "iac-check", "integration_id": 15368 },
+          { "context": "plan", "integration_id": 15368 }
         ]
       }
     }

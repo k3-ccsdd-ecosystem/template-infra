@@ -1,6 +1,6 @@
 # template-infra
 
-CCSDD エコシステム（Claude Code を前提にしたスペック駆動開発）の infra リポジトリの雛形。GitHub のテンプレートとして製品の infra リポジトリ（例: `todo-infra`）を作り、段階 7（非機能要件）を `claude -p` と対話で進める。[core](https://github.com/k3-ccsdd-ecosystem/core) の配布物（`.ccsdd/`、`.claude/`、`core.lock`）、構成規約（`CLAUDE.md`）、成果物ディレクトリ、CI、ruleset の定義を持つ。Terraform の骨組み、plan / apply の workflow、GitHub と AWS の連携は、段階 8 の設計で足す。
+CCSDD エコシステム（Claude Code を前提にしたスペック駆動開発）の infra リポジトリの雛形。GitHub のテンプレートとして製品の infra リポジトリ（例: `todo-infra`）を作り、段階 7（非機能要件）と段階 8（インフラ設計・構築）を `claude -p` と対話で進める。[core](https://github.com/k3-ccsdd-ecosystem/core) の配布物（`.ccsdd/`、`.claude/`、`core.lock`）、構成規約（`CLAUDE.md`）、成果物ディレクトリ、Terraform の置き場（`envs/`、`modules/`）、AWS 側の最初の準備（`bootstrap/`）、CI と plan / apply・デプロイの workflow、ruleset の定義を持つ。
 
 製品リポジトリでは、この README を製品の README に書き換え、`docs/decisions-local.md` を消す（「製品リポジトリの作り方」の 5）。
 
@@ -9,14 +9,24 @@ CCSDD エコシステム（Claude Code を前提にしたスペック駆動開�
 1. 製品リポジトリの作り方
 2. ディレクトリとファイル
 3. CI と ruleset
-4. core への追従
-5. ライセンス
+4. AWS と GitHub の連携の準備
+5. core への追従
+6. ライセンス
 
 段階の進め方と判定は `.ccsdd/docs/` にある（段階ごとの手順は [`how-to/stages/`](./.ccsdd/docs/how-to/stages/)、段階に共通の操作は [`how-to/common.md`](./.ccsdd/docs/how-to/common.md)、段階ごとの小項目と書く範囲は [`reference/process/stages/`](./.ccsdd/docs/reference/process/stages/)、判定の流れと完了条件は [`reference/process/gates.md`](./.ccsdd/docs/reference/process/gates.md)、gate-checker の使い方は [`reference/tools/gate-checker.md`](./.ccsdd/docs/reference/tools/gate-checker.md)、ID は [`reference/process/ids.md`](./.ccsdd/docs/reference/process/ids.md)）。成果物の置き場は [CLAUDE.md](./CLAUDE.md)（構成規約）。雛形で置いた暫定の決定は [docs/decisions-local.md](./docs/decisions-local.md)（TI 系）。
 
 ## 1. 製品リポジトリの作り方
 
 段階 7 の小項目 7-1 に当たり、人が行う。fe の GATE-6 の PR がマージされてから始める。core を配り直すときは core のクローンも使う（「core への追従」）。
+
+| 区切り | 最初に実行するコマンド | 終わりの目印 |
+|---|---|---|
+| 前提の確かめ | 下の表の「確かめるコマンド」 | すべて「期待する結果」が出る |
+| 作成と設定（1〜4） | 1 の `gh repo create` | 4 の確かめのコマンドが期待する結果を出す |
+| 初期化の PR（5〜9） | 5 の `git rm` | 8 の `gh pr merge --squash` が「Squashed and merged pull request」を出す |
+| 段階 7 の開始（10） | 10 の `run-stage.sh` | 段階 7 の手順の表の 1 の終わりの目印 |
+
+- リポジトリを作った後に所有者が行うリポジトリの設定（ruleset、マージ後のブランチの自動削除、secret scanning と push protection、外部の貢献者の workflow の承認）は、すべて 4 にある。AWS と GitHub の連携（environment、secret、変数）は段階 8 で行い、「AWS と GitHub の連携の準備」にある
 
 前提（手順の前に、端末で確かめる）:
 
@@ -26,9 +36,13 @@ CCSDD エコシステム（Claude Code を前提にしたスペック駆動開�
 | gh（組織の管理者のアカウントで認証済み） | `gh auth status` | `Logged in to github.com account <アカウント>` の行が出る |
 | Node.js 24 以上 | `node --version` | `v24` 以上の版が出る |
 | Claude Code（確かめた版: 2.1.195） | `claude --version` | `2.1.195 (Claude Code)` が出る |
+| 段階 8 から: Terraform 1.14 以上の 1 系（CI の版: 1.14.7） | `terraform version` | `Terraform v1.14` 以上の 1 系の版が出る |
+| 段階 8 から: TFLint（CI の版: v0.66.0） | `tflint --version` | `TFLint version` の行が出る |
+| 段階 8 から: aws CLI（AWS のアカウントの管理者の認証情報を設定済み） | `aws sts get-caller-identity --query Arn --output text` | 管理者の ARN が出る |
 
 - gh が認証されていなければ `gh auth login` で認証する
 - Node.js は、段階の起動（`run-stage.sh`）と機械チェック（gate-checker）に使う。依存の導入は無い
+- Terraform、TFLint、aws CLI は、段階 8 の AWS 側の最初の準備（「AWS と GitHub の連携の準備」）と、手元での IaC の検査（`CLAUDE.md` の「コマンド」）に使う。段階 7 だけなら要らない
 - Claude Code の確かめた版は、段階の起動（`run-stage.sh` と対話の入口）の動きを確かめた版。違う版でも使えるが、skill の読み込みや settings の読まれ方が違う動きに会ったら、版の差を疑う（core の L199）
 
 1. GitHub のテンプレートからリポジトリを作り、clone してそのルートに移る。組織が Free プランなら、ruleset を使うために公開リポジトリにする（D12）。Web の画面から作ったときや clone していないときは `gh repo clone <組織>/<製品>-infra` で clone する:
@@ -54,7 +68,7 @@ CCSDD エコシステム（Claude Code を前提にしたスペック駆動開�
    git commit -m "chore: 雛形 template-infra の main（$(git rev-parse --short FETCH_HEAD)）に合わせる"
    ```
 
-4. ruleset、マージ後のブランチの自動削除、secret scanning と push protection を適用する。テンプレートからの作成でコピーされるのはファイルで、ruleset とリポジトリの設定（`delete_branch_on_merge`、`security_and_analysis`）は引き継がれない。作ったリポジトリのルートで実行する:
+4. ruleset、マージ後のブランチの自動削除、secret scanning と push protection、外部の貢献者の workflow の承認を適用する。テンプレートからの作成でコピーされるのはファイルで、ruleset とリポジトリの設定（`delete_branch_on_merge`、`security_and_analysis`、フォークからの PR の workflow の承認）は引き継がれない。作ったリポジトリのルートで実行する:
 
    ```bash
    gh api -X POST repos/<組織>/<製品>-infra/rulesets --input .github/rulesets/main.json
@@ -62,6 +76,8 @@ CCSDD エコシステム（Claude Code を前提にしたスペック駆動開�
    gh api repos/<組織>/<製品>-infra/rulesets --jq '.[].name'   # main と stage が出る
    gh api -X PATCH repos/<組織>/<製品>-infra -F delete_branch_on_merge=true --jq .delete_branch_on_merge   # true が出る
    gh api -X PATCH repos/<組織>/<製品>-infra -f 'security_and_analysis[secret_scanning][status]=enabled' -f 'security_and_analysis[secret_scanning_push_protection][status]=enabled' --jq '.security_and_analysis.secret_scanning.status, .security_and_analysis.secret_scanning_push_protection.status'   # enabled が 2 行出る
+   gh api -X PUT repos/<組織>/<製品>-infra/actions/permissions/fork-pr-contributor-approval -f approval_policy=all_external_contributors
+   gh api repos/<組織>/<製品>-infra/actions/permissions/fork-pr-contributor-approval --jq .approval_policy   # all_external_contributors が出る
    ```
 
 5. 雛形から複製された LICENSE と docs/decisions-local.md を消し（`git rm LICENSE docs/decisions-local.md`）、README.md を製品の README に書き換える
@@ -98,6 +114,7 @@ CCSDD エコシステム（Claude Code を前提にしたスペック駆動開�
 - 2: `stage-<n>` と `issue-<n>` は使わない。段階の作業ブランチと実装ブランチの名前で、ruleset `stage` の対象になり、CI がそれぞれ判定の PR と実装の PR として検査する（「CI と ruleset」）
 - 3: `git restore --source` は、雛形の main に無いファイルを消して、雛形の main と同じ内容にする
 - 4: secret scanning は push された秘密情報（トークンや鍵）を検出し、push protection はそれを含む push を拒否する。公開リポジトリは追加の契約なしで使える。設定の変更にはリポジトリの管理者の権限が要る（core の L234）
+- 4: 外部の貢献者の承認は、リポジトリのメンバーでない人のフォークからの PR の workflow を、所有者が承認するまで動かさない設定（画面では Settings > Actions > General の「Require approval for all external contributors」。core の L306）
 - 5: 製品リポジトリは LICENSE を置かない（全権利保留。D26）。README.md と docs/decisions-local.md は雛形の説明。製品の README は、この README を次のように書き換えて作る:
   - 冒頭: 製品名と 1 文の説明。雛形の暫定決定は template-infra の `docs/decisions-local.md` へのリンクにする
   - 「製品リポジトリの作り方」: 段階の進め方（この節の 9・10）
@@ -117,7 +134,11 @@ CCSDD エコシステム（Claude Code を前提にしたスペック駆動開�
 | パス | 中身 | 変更のしかた |
 |---|---|---|
 | `docs/07-nfr/` | 段階 7 の成果物 | skill が作る |
+| `docs/08-infra/` | 段階 8 の成果物 | skill が作る |
 | `gates/` | 判定記録と機械チェックの結果 | skill と判定者 |
+| `envs/`、`modules/` | 環境ごとの Terraform と、モジュール | 8-6 の実装ループが作る |
+| `bootstrap/` | AWS 側の最初の準備の Terraform（独立した stack） | 雛形に合わせる。所有者が手元で apply する（「AWS と GitHub の連携の準備」） |
+| `.tflint.hcl` | tflint の設定（AWS の規則のプラグインの版） | 雛形に合わせる |
 | `.ccsdd/` | core の配布物、実行記録（`runs/`）、入力の取り出し先（`inputs/`） | 手で変えない |
 | `.claude/` | AI 設定 | 手で変えない |
 | `core.lock` | 配布元の core のコミットとファイルの hash | 手で変えない |
@@ -129,7 +150,7 @@ CCSDD エコシステム（Claude Code を前提にしたスペック駆動開�
 | `LICENSE` | 雛形のライセンス（MIT） | 製品リポジトリでは消す |
 
 - `.ccsdd/`、`.claude/`、`core.lock` は core から配る。CI が手の変更を検出する（「CI と ruleset」）。直したい点は core へ Issue か PR を出す（D5）
-- `.gitignore` で、入力の取り出し先（`.ccsdd/inputs/`）、実行記録（`.ccsdd/runs/`）、Claude Code の個人設定、秘密情報（`.env` 系）をコミットから外す
+- `.gitignore` で、入力の取り出し先（`.ccsdd/inputs/`）、実行記録（`.ccsdd/runs/`）、Claude Code の個人設定、秘密情報（`.env` 系）、Terraform の作業ファイル（`.terraform/`、state、plan のファイル、`*.tfvars`、`backend.hcl`）をコミットから外す。`.terraform.lock.hcl` と `*.tfvars.example` はコミットする
 - 各ディレクトリの `.gitkeep` は、空のディレクトリを git に残すための空ファイル
 
 ## 3. CI と ruleset
@@ -141,6 +162,10 @@ CCSDD エコシステム（Claude Code を前提にしたスペック駆動開�
 | `stage-issues` | CI の job（actions の部品 `stage-issues` を呼ぶ） | 段階の実装の Issue がすべて閉じている |
 | `pr-body` | CI の job（actions の部品 `pr-body` を呼ぶ） | 実装の PR の本文の検査 |
 | `close-issues` | CI の job（actions の部品 `close-issues` を呼ぶ） | 既定のブランチ以外へマージした PR の、本文の `Closes #<番号>` の Issue を閉じる |
+| `iac-check` | CI の job（actions の部品 `terraform-check` を呼ぶ） | IaC の静的検査（整形、backend なしの初期化と検証、tflint）。認証情報を使わない |
+| `plan` | CI の job（actions の部品 `terraform-plan` を呼ぶ） | plan 用のロールで環境ごとに plan し、要約（件数とアドレス）を PR に出す |
+| `apply` | workflow `apply` の job（actions の部品 `terraform-plan` と `terraform-apply` を呼ぶ） | main へのマージの後に、環境ごとに plan を出し、environment の承認の後に apply する |
+| `check`、`read-outputs`、`build-fe`、`build-be`、`deploy-fe`、`deploy-be`、`smoke` | workflow `deploy` の job（actions の部品 `terraform-check`、`terraform-output`、`build-node`、`deploy-static-s3`、`deploy-ec2-ssm`、`smoke` を呼ぶ） | 7-2 の固定先の fe と be をビルドして配り、疎通を確かめる。所有者が手動で起動する |
 | `main` | ruleset | 削除・force push の禁止、PR 必須、必須チェック |
 | `stage` | ruleset | `stage-*` と `issue-*` の force push の禁止 |
 
@@ -154,8 +179,10 @@ PR の種類（[`reference/process/gates.md`](./.ccsdd/docs/reference/process/ga
 | `gate-check` | 判定記録がある段階 | 判定記録がある段階と n | 判定記録がある段階 | 判定記録がある段階 |
 | `stage-issues` | — | ○ | — | — |
 | `pr-body` | ○ | — | — | — |
+| `iac-check` | ○ | ○ | ○ | ○ |
+| `plan` | 同じリポジトリのブランチから | 同じリポジトリのブランチから | 同じリポジトリのブランチから | — |
 
-- PR の種類: 実装の PR は `issue-<番号>` から、判定の PR は `stage-<n>` から、その他の PR（初期化の `init/<製品>-infra`、core への追従など）はそれ以外のブランチから出る。段階 7 には実装の Issue が無く、実装の PR は出ない
+- PR の種類: 実装の PR は `issue-<番号>` から、判定の PR は `stage-<n>` から、その他の PR（初期化の `init/<製品>-infra`、core への追従など）はそれ以外のブランチから出る。段階 7 には実装の Issue が無く、実装の PR は出ない。段階 8 の IaC の実装の PR は main に出す
 - `core-lock`: `core.lock` の `commit` の core を取得し、その `scripts/sync-core.sh --check --type infra` で、`.ccsdd/` と `.claude/` の配布物（`runs/` と `inputs/` を除く）を `core.lock` と照合する
 - `gate-check`: `node .ccsdd/gate-checker/dist/gate-check.mjs --pr-check --base <差分の起点> --branch <PR を出すブランチ> --github --root .` を実行する。main への PR では `--main` を足す。検査する段階（判定記録 `gates/gate-<n>.md` がある段階と、判定の PR ならその段階 n。どちらも無ければ検査しない）、失敗と警告の分け方、判定の後の成果物の変更の検査は gate-checker が決める（[`reference/tools/gate-checker.md`](./.ccsdd/docs/reference/tools/gate-checker.md) の「PR ごとの検査」）。入力記録の固定先は、認証情報なしで `https://github.com/<リポジトリ>.git` から取得する
   - 差分の起点: PR では base の先端（`HEAD^1`。actions/checkout が取り出す `refs/pull/<番号>/merge` の 1 番目の親）、main への push では push の前のコミット。履歴を読むため、checkout は `fetch-depth: 0`
@@ -165,10 +192,174 @@ PR の種類（[`reference/process/gates.md`](./.ccsdd/docs/reference/process/ga
 - `pr-body`: Issue（`issue-<番号>` の番号）を `gh issue view` で読み、Issue のラベル `stage-<n>` の段階で `gate-check --pr-body --issue` を実行する。workflow `pr-body` にあり、PR の本文を編集したときも動く。段階 8 以降の実装の PR のために置く
 - `close-issues`: 実装の PR（`issue-<n>` → `stage-<n>`）のマージで、本文の closing keywords（`Closes #<番号>` など）の Issue を閉じる。GitHub は既定のブランチ以外へのマージでは closing keywords で Issue を閉じない
 - 判定の PR（`stage-<n>` → main）は、判定者が判定記録の「人の判定」を書くまで `gate-check` が不合格になる。書いて CI が合格したら、判定者がマージコミットでマージする（GitHub の「Create a merge commit」）。squash と rebase では、判定記録の「対象」のコミットが main の履歴に残らず、以後の `gate-check` が不合格になる（core の L191）
-- ruleset `main` の必須チェックは、PR で動く job のすべて（`core-lock`、`gate-check`、`stage-issues`、`pr-body`）。条件に当たらずに動かなかった job（skipped）は、GitHub が合格として扱う。承認の件数は 0（TI4）
+- `iac-check`: `envs/` の下に環境（`*.tf` を持つディレクトリ）があるとき、`terraform fmt -check`、環境ごとの `terraform init -backend=false` と `terraform validate`、環境とモジュールごとの tflint（`.tflint.hcl`）を行う。環境が無ければ（雛形の状態）検査せずに合格する
+- `plan`: 同じリポジトリのブランチからの PR だけで動き、フォークからの PR では skipped になる（`pull_request_target` は使わない）。secret `AWS_PLAN_ROLE_ARN` のロールを OIDC で引き受け、secret `TF_STATE_BUCKET` の state で環境ごとに plan する。plan の全文は実行のログに、要約（追加・変更・削除の件数とアドレス）は実行の要約と PR のコメントに出る。環境が無ければ、認証もせずに合格する
+- `apply`（workflow `apply`）: `envs/` か `modules/` を変えた main への push と手動の起動で動く。job `plan` が環境ごとの plan を出し、job `apply` が environment（環境の名前）の承認で止まる。承認の後に、environment の secret `AWS_APPLY_ROLE_ARN` のロールで、同じ環境の plan のファイルを作って apply する。承認の後に plan し直すため、承認した plan と適用する内容は、その間の AWS 側の変更でずれうる（apply は同時に実行しない。ずれは job `apply` の Summary で確かめる）
+- workflow `deploy`: 所有者が `gh workflow run deploy.yml --ref main -f environment=<環境>` で起動する。job は次の順で動く
+
+  | job | 権限 | environment | AWS の認証 | 実行するコード |
+  |---|---|---|---|---|
+  | `check` | `contents: read` | なし | なし | Terraform と tflint（環境の名前と `envs/<環境>/` を確かめる） |
+  | `read-outputs` | `contents: read`、`id-token: write` | なし | plan 用のロール | Terraform（出力 `be_url` を読む） |
+  | `build-fe`、`build-be` | `contents: read` | なし | なし | 製品の fe と be（`npm ci`、`npm run build`）。`docs/07-nfr/inputs.md` の 6-3 と 5-7 のコミット |
+  | `deploy-fe`、`deploy-be` | `contents: read`、`id-token: write` | `<環境>`（承認で止まる） | apply 用のロール | Terraform と AWS CLI だけ（artifact を配る） |
+  | `smoke` | `contents: read`、`id-token: write` | なし | plan 用のロール | Terraform と curl（`docs/08-infra/environments.md` の「疎通の確認」の表） |
+
+  - 製品のコードとその依存は、認証情報も `id-token: write` も持たない `build-fe` と `build-be` だけで動かす。配布物は artifact（`fe-<コミット>`、`be-<コミット>`。保持 1 日）でデプロイの job へ渡す
+  - `check` は、environment を参照する job より前に、手入力の環境の名前を確かめる（存在しない名前の environment を参照すると、GitHub は保護の無い environment を作る）
+  - ロールバックは、前に成功した実行を Re-run all jobs で再実行する。元の実行のコミットの入力記録を読み直し、ビルドからやり直すため、artifact の保持期限を過ぎていても動く。Re-run failed jobs は使わない（成功したビルドの job が再実行されず、期限切れの artifact を取り出せない）
+  - 配る先の出力の名前は `CLAUDE.md` の「デプロイの workflow が読む出力」
+- ruleset `main` の必須チェックは、PR で動く job のすべて（`core-lock`、`gate-check`、`stage-issues`、`pr-body`、`iac-check`、`plan`）。条件に当たらずに動かなかった job（skipped）は、GitHub が合格として扱う。承認の件数は 0（TI4）
 - `stage-<n>` と `issue-<n>` はマージ後に GitHub の自動削除（`delete_branch_on_merge`）で消える。ruleset `stage` は削除を禁止しない
 
-## 4. core への追従
+## 4. AWS と GitHub の連携の準備
+
+段階 8 の小項目 8-5 で、所有者が手元で行う（[`.ccsdd/docs/how-to/stages/stage-08.md`](./.ccsdd/docs/how-to/stages/stage-08.md) の手順の表の 6 と 7）。AWS 側の最初の準備（`bootstrap/`）を apply し、その出力を GitHub の secret と変数へ渡し、environment を作る。Claude は apply と GitHub の設定を行わない。
+
+`bootstrap/` が作るもの:
+
+| リソース | 名前 | 用途 |
+|---|---|---|
+| S3 バケット | `<name_prefix>-tfstate-<アカウント ID>-<リージョン>` | Terraform の state とロックファイル（バージョニング、暗号化、公開の禁止、TLS 以外の拒否、`prevent_destroy`） |
+| IAM ロール | `github-actions-<github_repo>-plan` | PR と main の plan、疎通の確認（`ReadOnlyAccess` と state のロックファイルの読み書き） |
+| IAM ロール | `github-actions-<github_repo>-apply` | environment の承認の後の apply とデプロイ（`AdministratorAccess`） |
+| AWS Budgets の予算 | `<name_prefix>-monthly` | 月額の予算のメール通知（実績 80 %・100 %、予測 100 %） |
+| OIDC プロバイダ | `token.actions.githubusercontent.com` | `create_oidc_provider = true` のときだけ作る |
+
+### 4-1. 前の確かめ
+
+1. 前提（「製品リポジトリの作り方」の前提の表の段階 8 の行）を確かめる
+2. 8-2 の環境（`docs/08-infra/environments.md` の「環境」の表）の名前を控える。`envs/<環境>` と GitHub の environment に同じ名前を使う
+3. アカウントに GitHub Actions 用の OIDC プロバイダがあるかを確かめる。`token.actions.githubusercontent.com` で終わる ARN が出れば有る（`create_oidc_provider` は既定の false のまま）。何も出なければ無い（`create_oidc_provider = true` にする）:
+
+   ```bash
+   aws iam list-open-id-connect-providers --query "OpenIDConnectProviderList[].Arn" --output text
+   ```
+
+### 4-2. bootstrap の apply
+
+すべて `bootstrap/` で実行する。
+
+1. 値のファイルを作り、`name_prefix`、`github_org`、`github_repo`、`github_environments`、`budget_email` を書く（`terraform.tfvars` はコミットしない）:
+
+   ```bash
+   cd bootstrap
+   cp terraform.tfvars.example terraform.tfvars
+   ```
+
+2. 初期化して plan する:
+
+   ```bash
+   terraform init      # Terraform has been successfully initialized! が出る
+   terraform plan      # Plan: 11 to add, 0 to change, 0 to destroy.（OIDC プロバイダを作るときは 12 to add）が出る
+   ```
+
+3. apply する。計画を確かめて `yes` を入力する:
+
+   ```bash
+   terraform apply     # Apply complete! Resources: 11 added, 0 changed, 0 destroyed.（OIDC プロバイダを作るときは 12 added）が出る
+   ```
+
+4. state を作ったバケットへ移す。バケット名をシェルの変数に入れ（何も表示されない）、`backend.tf.example` を写して `region` を `terraform.tfvars` の `region` と揃える。`backend.tf` はバケット名を含まないのでコミットしてよい。Git Bash:
+
+   ```bash
+   BUCKET=$(terraform output -raw state_bucket_name)
+   cp backend.tf.example backend.tf
+   terraform init -migrate-state "-backend-config=bucket=$BUCKET"   # 移すかを聞かれたら yes。Successfully configured the backend "s3"! が出る
+   terraform plan      # No changes. Your infrastructure matches the configuration. が出る
+   ```
+
+   PowerShell は 1 行目を `$BUCKET = terraform output -raw state_bucket_name` にし、2 行目を `Copy-Item backend.tf.example backend.tf` にする（3・4 行目は同じ）
+
+5. 手元に残った state のファイル（`terraform.tfstate`、`terraform.tfstate.backup`）を消す。`terraform state list` がリソースの一覧を出すこと（S3 の state を読めていること）を確かめてから消す
+
+- 2・3: plan は同じ名前のリソースが既にあるかを確かめない。名前が衝突すると apply の途中で失敗する（下の「名前の衝突」）
+- 4: バケット名は `backend.tf` を置く前に読む。置いた後は、init し直すまで `terraform output` が backend の初期化を求めて失敗する
+- 4: 別の場所（clone し直した後など）で init するときも `-backend-config=bucket=...` が要る。毎回の入力を省くなら、`bucket = "<バケット名>"` の 1 行を書いた `backend.hcl`（コミットしない）を置き、`terraform init -backend-config=backend.hcl` とする
+- 出力のうちアカウント ID を含むもの（`state_bucket_name`、`plan_role_arn`、`apply_role_arn`）は `sensitive` で、apply の表示に出ない。`terraform output -raw <名前>` でだけ読める
+
+名前の衝突（apply の途中のエラー）:
+
+| リソース | エラー | 対処 |
+|---|---|---|
+| S3 バケット | `BucketAlreadyOwnedByYou` | 以前の apply の残りなら `terraform import aws_s3_bucket.state <バケット名>`。別の用途なら `name_prefix` を変える |
+| IAM ロール | `EntityAlreadyExists` | 以前の apply の残りなら `terraform import aws_iam_role.plan github-actions-<github_repo>-plan`（apply も同じ形）。別の用途なら `github_repo` を確かめる |
+| 予算 | `DuplicateRecordException` | 以前の apply の残りなら `terraform import aws_budgets_budget.monthly <アカウント ID>:<name_prefix>-monthly`。別の用途なら `name_prefix` を変える |
+| OIDC プロバイダ | `EntityAlreadyExists` | `create_oidc_provider = false` にする（同じ URL のプロバイダはアカウントに 1 つ） |
+
+- エラーより前に作れたリソースは state に残る。衝突を解消してから `terraform apply` をやり直せば、残りだけを作る
+- `create_oidc_provider = false` で plan が「client_id_list（Audience）に sts.amazonaws.com が無い」で止まったら、既存のプロバイダに Audience `sts.amazonaws.com` を足してから plan し直す
+
+### 4-3. GitHub の設定
+
+`bootstrap/` で、`<組織>/<製品>-infra` と `<環境>` を置き換えて実行する。値は `terraform output -raw` から直接渡し、画面に出さない。`<環境>` が複数あれば、environment と apply 用のロールの secret を環境ごとに行う。
+
+| 名前 | 種類 | 置き場 | 値 |
+|---|---|---|---|
+| `AWS_PLAN_ROLE_ARN` | secret | リポジトリ | plan 用のロールの ARN |
+| `TF_STATE_BUCKET` | secret | リポジトリ | state のバケット名 |
+| `AWS_APPLY_ROLE_ARN` | secret | environment `<環境>` | apply 用のロールの ARN |
+| `AWS_REGION` | 変数 | リポジトリ | リージョン |
+
+1. environment を作り、承認者を所有者にし、デプロイできるブランチを main に限る（Git Bash）:
+
+   ```bash
+   REPO=<組織>/<製品>-infra
+   ENV=<環境>
+   OWNER_ID=$(gh api user --jq .id)
+   gh api -X PUT "repos/$REPO/environments/$ENV" --input - <<EOF
+   {"prevent_self_review": false,
+    "reviewers": [{"type": "User", "id": $OWNER_ID}],
+    "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
+   EOF
+   gh api -X POST "repos/$REPO/environments/$ENV/deployment-branch-policies" -f name=main -f type=branch
+   ```
+
+   PowerShell:
+
+   ```powershell
+   $REPO = "<組織>/<製品>-infra"
+   $ENV_NAME = "<環境>"
+   $OWNER_ID = gh api user --jq .id
+   @{ prevent_self_review = $false
+      reviewers = @(@{ type = "User"; id = [int64]$OWNER_ID })
+      deployment_branch_policy = @{ protected_branches = $false; custom_branch_policies = $true }
+   } | ConvertTo-Json -Depth 5 | gh api -X PUT "repos/$REPO/environments/$ENV_NAME" --input -
+   gh api -X POST "repos/$REPO/environments/$ENV_NAME/deployment-branch-policies" -f name=main -f type=branch
+   ```
+
+   environment の JSON が返り、`protection_rules` に `required_reviewers` がある。2 つ目の呼び出しは `"name": "main"` を返す
+
+2. secret と変数を入れる。各行がエラーなく終わり、値は画面に出ない:
+
+   ```bash
+   gh secret set AWS_PLAN_ROLE_ARN --repo <組織>/<製品>-infra --body "$(terraform output -raw plan_role_arn)"
+   gh secret set TF_STATE_BUCKET --repo <組織>/<製品>-infra --body "$(terraform output -raw state_bucket_name)"
+   gh secret set AWS_APPLY_ROLE_ARN --repo <組織>/<製品>-infra --env <環境> --body "$(terraform output -raw apply_role_arn)"
+   gh variable set AWS_REGION --repo <組織>/<製品>-infra --body "$(terraform output -raw region)"
+   ```
+
+3. 外部の貢献者の workflow の承認が `all_external_contributors` かを確かめる（「製品リポジトリの作り方」の 4 で設定済み）:
+
+   ```bash
+   gh api repos/<組織>/<製品>-infra/actions/permissions/fork-pr-contributor-approval --jq .approval_policy   # all_external_contributors が出る
+   ```
+
+4. 設定を読み取りで確かめる。8-5 の skill も同じ読み取りで確かめて記録する:
+
+   ```bash
+   gh secret list --repo <組織>/<製品>-infra                 # AWS_PLAN_ROLE_ARN と TF_STATE_BUCKET が出る
+   gh secret list --repo <組織>/<製品>-infra --env <環境>    # AWS_APPLY_ROLE_ARN が出る
+   gh variable list --repo <組織>/<製品>-infra               # AWS_REGION が出る
+   gh api repos/<組織>/<製品>-infra/environments --jq '.environments[].name'   # <環境> が出る
+   ```
+
+- 1: `prevent_self_review: false` は、所有者が自分の起動した実行を承認できるようにする。required reviewers は、Free・Pro・Team のプランでは公開リポジトリだけで使える
+- 1: apply 用のロールは environment の `sub`（`repo:<組織>/<製品>-infra:environment:<環境>`）だけを信頼し、`sub` はブランチを含まない。ブランチの制限は、environment のデプロイできるブランチ（main）で掛ける
+- 2: `TF_STATE_BUCKET` は plan・apply・デプロイ・疎通のすべての job が使うため、リポジトリに置く
+- 環境の backend の書き方は `terraform output -raw workload_backend_config_example` で見られる（state の key は `<github_repo>/<環境>/terraform.tfstate`）。8-6 の最初の実装の PR の plan で、OIDC と state の接続を確かめる
+
+## 5. core への追従
 
 core を更新したとき、または雛形の CI が呼ぶ actions の部品の版を上げたとき、作った製品リポジトリごとに行う。雛形を更新しても、既に作った製品リポジトリには届かない。手順と確かめ方は [`.ccsdd/docs/how-to/common.md`](./.ccsdd/docs/how-to/common.md) の「core への追従」、決まりは [`.ccsdd/docs/reference/process/common.md`](./.ccsdd/docs/reference/process/common.md) の「core への追従」にある。この節は、その手順の番号ごとに、infra で使うコマンドと写すファイルを示す。
 
@@ -191,7 +382,8 @@ core を更新したとき、または雛形の CI が呼ぶ actions の部品�
 
    ```bash
    git fetch https://github.com/k3-ccsdd-ecosystem/template-infra main
-   git restore --source=FETCH_HEAD --staged --worktree -- CLAUDE.md .gitignore .gitattributes .github/workflows .github/rulesets
+   git restore --source=FETCH_HEAD --staged --worktree -- CLAUDE.md .gitignore .gitattributes .tflint.hcl .github/workflows .github/rulesets envs/.gitkeep modules/.gitkeep
+   git restore --source=FETCH_HEAD --staged --worktree -- bootstrap/versions.tf bootstrap/variables.tf bootstrap/main.tf bootstrap/state.tf bootstrap/iam.tf bootstrap/budget.tf bootstrap/outputs.tf bootstrap/backend.tf.example bootstrap/terraform.tfvars.example bootstrap/.terraform.lock.hcl
    git status --short   # 雛形と違っていたファイルだけが出る
    ```
 
@@ -219,8 +411,11 @@ core を更新したとき、または雛形の CI が呼ぶ actions の部品�
    ```
 
 - `core-lock` は `core.lock` の版の sync-core で照合する。`.github/workflows/` は、core を雛形と同じ版以降に配り直してから写す
+- 3: `bootstrap/` はファイルを名指しで写す。ディレクトリごと写すと、製品で置いた `bootstrap/backend.tf` が消える（`git restore --source` は雛形に無いファイルを消す）。段階 7 の時点の雛形から作ったリポジトリも、この 3 で段階 8 の分（`bootstrap/`、`envs/`、`modules/`、`.tflint.hcl`、workflow の `apply.yml`・`deploy.yml`）を受け取る
+- 3: `bootstrap/` を既に apply した後に写したら、`bootstrap/` で `terraform plan` を実行し、変更の内容を確かめてから apply する（所有者が行う）
+- 3: 写した `.github/rulesets/main.json` の必須チェックが変わったら、ruleset を適用し直す（ruleset の ID は `gh api repos/<組織>/<製品>-infra/rulesets --jq '.[] | select(.name == "main") | .id'`、適用は `gh api -X PUT repos/<組織>/<製品>-infra/rulesets/<ID> --input .github/rulesets/main.json`）
 - 雛形（template-infra）自身も同じ手順で更新する
 
-## 5. ライセンス
+## 6. ライセンス
 
 この雛形の [LICENSE](./LICENSE)（MIT、`Copyright (c) 2026 k3-ccsdd-ecosystem`）は雛形のファイルに適用される。製品リポジトリは LICENSE を置かない（全権利保留。D26）。テンプレートから作ると LICENSE もコピーされるので、「製品リポジトリの作り方」の 5 で消す。

@@ -1,0 +1,180 @@
+name: deploy
+
+# 7-2 の入力記録（docs/07-nfr/inputs.md）で固定した fe と be のコミットをビルドし、IaC の出力の置き先に配って、疎通を確かめる
+# （.ccsdd/docs/reference/process/stages/stage-08.md の「デプロイ」）。所有者が手動で起動し、deploy-fe と deploy-be の environment の承認で止まる
+# 製品のコードとその依存は、認証情報も id-token も持たない job（build-fe、build-be）だけで動かす。認証情報のある job は artifact を配るだけ
+# （actions の README の「認証情報と第三者のコード」）
+# ロールバックは、前に成功したこの workflow の実行を Re-run all jobs で再実行する。元の実行のコミットの入力記録を読み直し、ビルドからやり直すため、artifact の保持期限を過ぎていても動く
+# 手順は actions の部品 terraform-check・terraform-output・build-node・deploy-static-s3・deploy-ec2-ssm・smoke にある（https://github.com/k3-ccsdd-ecosystem/actions）
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: デプロイする環境（envs/<環境> と GitHub の environment の名前）
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: check
+    # environment を参照する job の前に、手入力の環境の名前と envs/<環境>/ を確かめる（存在しない名前の environment を参照すると、保護の無い environment ができる）
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 環境の名前を確かめ、IaC を静的に検査する
+        uses: k3-ccsdd-ecosystem/actions/terraform-check@327ef2fcf3e894e64e6fba3272da19d19508d17a
+        with:
+          expect-environment: ${{ inputs.environment }}
+          github-token: ${{ github.token }}
+
+  read-outputs:
+    name: read-outputs
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      api-url: ${{ fromJSON(steps.read.outputs.values).be_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: plan 用のロール（読み取り専用）を OIDC で引き受ける。IaC の出力を読むだけ
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: fe のビルドに渡す BE の URL を読む
+        id: read
+        uses: k3-ccsdd-ecosystem/actions/terraform-output@327ef2fcf3e894e64e6fba3272da19d19508d17a
+        with:
+          environment: ${{ inputs.environment }}
+          state-bucket: ${{ secrets.TF_STATE_BUCKET }}
+          names: be_url
+
+  build-fe:
+    name: build-fe
+    needs: read-outputs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.build.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: fe（入力 6-3）をビルドし、artifact に上げる
+        id: build
+        uses: k3-ccsdd-ecosystem/actions/build-node@327ef2fcf3e894e64e6fba3272da19d19508d17a
+        with:
+          input-id: "6-3"
+          name: fe
+          package: build-output
+          build-env: VITE_API_BASE_URL=${{ needs.read-outputs.outputs.api-url }}
+
+  build-be:
+    name: build-be
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.build.outputs.commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: be（入力 5-7）をビルドし、artifact に上げる
+        id: build
+        uses: k3-ccsdd-ecosystem/actions/build-node@327ef2fcf3e894e64e6fba3272da19d19508d17a
+        with:
+          input-id: "5-7"
+          name: be
+          package: app
+
+  deploy-fe:
+    name: deploy-fe
+    needs: build-fe
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: apply 用のロールを OIDC で引き受ける（environment の承認の後）
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_APPLY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: fe の artifact を S3 と CloudFront に配る
+        uses: k3-ccsdd-ecosystem/actions/deploy-static-s3@327ef2fcf3e894e64e6fba3272da19d19508d17a
+        with:
+          environment: ${{ inputs.environment }}
+          state-bucket: ${{ secrets.TF_STATE_BUCKET }}
+          commit: ${{ needs.build-fe.outputs.commit }}
+
+  deploy-be:
+    name: deploy-be
+    needs: build-be
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: apply 用のロールを OIDC で引き受ける（environment の承認の後）
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_APPLY_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: be の artifact を Run Command で EC2 に配る
+        uses: k3-ccsdd-ecosystem/actions/deploy-ec2-ssm@327ef2fcf3e894e64e6fba3272da19d19508d17a
+        with:
+          environment: ${{ inputs.environment }}
+          state-bucket: ${{ secrets.TF_STATE_BUCKET }}
+          commit: ${{ needs.build-be.outputs.commit }}
+
+  smoke:
+    name: smoke
+    needs: [deploy-fe, deploy-be]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: plan 用のロール（読み取り専用）を OIDC で引き受ける。IaC の出力を読むだけ
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: 8-2 の「疎通の確認」の表の行ごとに確かめる
+        uses: k3-ccsdd-ecosystem/actions/smoke@327ef2fcf3e894e64e6fba3272da19d19508d17a
+        with:
+          environment: ${{ inputs.environment }}
+          state-bucket: ${{ secrets.TF_STATE_BUCKET }}
