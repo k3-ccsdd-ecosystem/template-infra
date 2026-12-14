@@ -3,8 +3,8 @@
   "type": "infra",
   "source": "git@github.com:k3-ccsdd-ecosystem/core.git",
   "ref": "main",
-  "commit": "48a020a1f71cabc11e9b7cd78e653f0d73ca18bc",
-  "syncedAt": "2026-12-14T07:12:37.011Z",
+  "commit": "7669935b450fda79676177971cc061a18a0280a7",
+  "syncedAt": "2026-12-14T08:32:12.452Z",
   "files": [
     {
       "path": ".ccsdd/docs/how-to/common.md",
@@ -49,17 +49,17 @@
     {
       "path": ".ccsdd/docs/how-to/stages/stage-08.md",
       "source": "docs/how-to/stages/stage-08.md",
-      "sha256": "282d5957990c08db953ce4bfd085b97ff13f5823dfdc47b578527a72bc26c968"
+      "sha256": "7a58a37f5ae576fdf07f5b0c2f22f4917bf356213ea89563126dc1371de01647"
     },
     {
       "path": ".ccsdd/docs/reference/process/common.md",
       "source": "docs/reference/process/common.md",
-      "sha256": "308fb488a29960714a97c9bc839d49b11144f9f90fca845cddf36e8846807fc4"
+      "sha256": "83365bbcd3867d0cb8d9dadc95e8539a73d0250cd153ac2bec15242c17a1783f"
     },
     {
       "path": ".ccsdd/docs/reference/process/gates.md",
       "source": "docs/reference/process/gates.md",
-      "sha256": "f9a3f07bf690d5de53311f1157cee361c030442e900d61dc4075c5acecae7c14"
+      "sha256": "b302c7b58b45e33ebcc022b81a042fe55fff64733f30bfbb493f4d6a7466e6e5"
     },
     {
       "path": ".ccsdd/docs/reference/process/ids.md",
@@ -109,12 +109,12 @@
     {
       "path": ".ccsdd/docs/reference/process/stages/stage-08.md",
       "source": "docs/reference/process/stages/stage-08.md",
-      "sha256": "b9529c8fda84dab1174c349dc2b4dd6bac2e58bc5c028e54a519f5b146092ff0"
+      "sha256": "501a62071a0c04060d27b589a16e34d5de49f79743a3ef36f447d6a7574101d6"
     },
     {
       "path": ".ccsdd/docs/reference/tools/gate-checker.md",
       "source": "docs/reference/tools/gate-checker.md",
-      "sha256": "27ca7f1ee33613bfc2292da2ce745a15fa979e41b4b2e1014e8013fbdbe1da34"
+      "sha256": "de6bc8db2677aadd5c99c6aef9ec60f50a3e179de9f7bd0ea0eb2577ed442482"
     },
     {
       "path": ".ccsdd/docs/reference/tools/run-stage.md",
@@ -124,7 +124,7 @@
     {
       "path": ".ccsdd/gate-checker/dist/gate-check.mjs",
       "source": "gate-checker/dist/gate-check.mjs",
-      "sha256": "a266b05da6af981edc7c71ff8bb24159d3d6761d37f5e256d9d69774c39aa819"
+      "sha256": "5cd0aceb2fa367752c407dc293651eeeffde0ba335fa1eebd79f2e04ba39fcf1"
     },
     {
       "path": ".ccsdd/gate-checker/dist/THIRD_PARTY_LICENSES.md",
@@ -270,7 +270,7 @@
     {
       "path": ".claude/rules/git-issue-pr.md",
       "source": "claude/rules/git-issue-pr.md",
-      "sha256": "c4118d7c24ce3a65db95f769d6fc765ddaffcf34d6a1b981d9a661901c0585a3"
+      "sha256": "cec391096dacbc6dd35c51cc7159ee0fd91be7384cd6dee7b28b36be1ee9a675"
     },
     {
       "path": ".claude/rules/ids.md",
