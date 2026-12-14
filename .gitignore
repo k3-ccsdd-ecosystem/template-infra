@@ -8,3 +8,14 @@
 .env
 .env.*
 !.env.example
+# Terraform（core の L303。.terraform.lock.hcl はコミットする）
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+*.tfvars
+*.tfvars.json
+!*.tfvars.example
+backend.hcl
+crash.log
+crash.*.log

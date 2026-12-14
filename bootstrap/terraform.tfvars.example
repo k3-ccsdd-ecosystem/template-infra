@@ -1,0 +1,12 @@
+# terraform.tfvars に写して値を書き換える（terraform.tfvars は .gitignore の対象でコミットしない）
+name_prefix         = "<製品名>"
+github_org          = "<組織>"
+github_repo         = "<製品>-infra"
+github_environments = ["<環境>"]
+budget_email        = "you@example.com"
+
+# 既定から変えるときだけ書く
+# region               = "ap-northeast-1"
+# create_oidc_provider = false   # アカウントに GitHub Actions 用の OIDC プロバイダが無いときだけ true
+# budget_limit_usd     = 15
+# plan_subjects        = ["repo:<組織>/<製品>-infra:pull_request", "repo:<組織>/<製品>-infra:ref:refs/heads/main"]

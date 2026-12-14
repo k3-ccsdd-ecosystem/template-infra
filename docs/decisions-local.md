@@ -1,6 +1,6 @@
 # template-infra の暫定決定
 
-template-infra の段階 7 の分の構築で、管理リポジトリの決定事項（D 系）、core の暫定決定（core の `docs/explanation/decisions-local.md`、L 系。雛形の中身は L283）、template-be の暫定決定（TB 系）に書かれていない部分を埋めた暫定の決定。拒否・変更する場合は、該当する番号を挙げて管理リポジトリの Issue に積む。
+template-infra の段階 7 と段階 8 の分の構築で、管理リポジトリの決定事項（D 系）、core の暫定決定（core の `docs/explanation/decisions-local.md`、L 系。雛形の中身は L283、L304）、template-be の暫定決定（TB 系）に書かれていない部分を埋めた暫定の決定。拒否・変更する場合は、該当する番号を挙げて管理リポジトリの Issue に積む。
 
 この文書は、GitHub のテンプレートから作った製品リポジトリにもコピーされる。製品リポジトリでは消してよい。
 
@@ -10,6 +10,7 @@ template-infra の段階 7 の分の構築で、管理リポジトリの決定�
 2. CI と ruleset
 3. ライセンスと製品リポジトリの作成
 4. core の配布物
+5. 段階 8 の雛形
 
 表の「関連」は関係する上位の決定、「見直し」は決定を見直す時期。理由は各表の下に番号ごとに書く。
 
@@ -52,3 +53,23 @@ template-infra の段階 7 の分の構築で、管理リポジトリの決定�
 | TI8 | 雛形の配布物は、core の main のコミットから `sync-core.sh --type infra` で配る | L90、TB19 | core が版のタグを付けたとき |
 
 - TI8: 種類は `core.lock` の `type` に残り、2 回目からは省ける
+
+## 5. 段階 8 の雛形
+
+| # | 決定 | 関連 | 見直し |
+|---|---|---|---|
+| TI9 | `bootstrap/` の apply 用のロールを引き受けられる environment は、変数 `github_environments`（リスト）で渡す。environment の名前は `envs/<環境>` の名前と同じにする | L294、L296 | 1 つの AWS アカウントに複数の製品を載せるとき |
+| TI10 | `bootstrap/` の出力のうち、アカウント ID を含む値（state のバケット名、2 つのロールの ARN）は `sensitive` にする | L295 | — |
+| TI11 | デプロイの workflow が読む IaC の出力の名前は `fe_bucket_name`、`fe_distribution_id`、`fe_url`、`be_url`、`be_instance_id`、`be_artifact_bucket_name` とし、構成規約に書く | L298 | 2 つ目のデプロイの型を足すとき |
+| TI12 | デプロイの部品は、入力記録 `docs/07-nfr/inputs.md` の「固定する参照先」の表の `6-3`（fe）と `5-7`（be）の行から、リポジトリとコミットを読む | L298 | gate-checker が入力記録の読み取りの CLI を持ったとき |
+| TI13 | job `smoke` は plan 用のロールで IaC の出力を読み、`docs/08-infra/environments.md` の「疎通の確認」の表の全行（ヘルスチェック、代表画面、代表 API）の状態コードを確かめる | L299 | 段階 8 の縦断の後 |
+| TI14 | `apply.yml` は、`envs/` と `modules/` を変えた main への push だけで動く。apply の job は、環境ごとの plan の job の後に、環境ごとに 1 つずつ動く | L296、L297 | 段階 8 の縦断の後 |
+| TI15 | 段階 8 で TI1〜TI4 を core の L304 のとおり広げる。TI1 に `bootstrap/`、`envs/`、`modules/`、`.tflint.hcl`、TI2 に Terraform の作業ファイル、TI3 に workflow `ci` の job `iac-check`・`plan` と workflow `apply`・`deploy`、TI4 の必須チェックに `iac-check`・`plan` を足す。actions の部品は、infra の部品を足した版で呼び、template-be の版と一時的に違ってよい | L304、TI1〜TI4 | template-be が actions の版を上げたとき |
+
+- TI9: 複数の環境を持つ製品でも、`bootstrap/` を書き換えずに apply 用のロールを使える。名前をそろえると、workflow が環境の名前から environment を決められる
+- TI10: apply の表示と `terraform output` の一覧に出さず、`terraform output -raw` から `gh secret set` へ直接渡すため
+- TI11: 製品のコードは出力を作るだけで済み、workflow を製品ごとに書かない
+- TI12: core の L298 は gate-checker の入力記録の読み方を使うとするが、その CLI のオプションがまだ無いため、部品の中で表を読む。CLI ができたら部品を置き換える
+- TI13: 疎通を CI の job で行うと、Claude に外部への HTTP の許可を足さずに済む（L299）。出力を読むだけなので、apply 用のロールを使わない
+- TI14: 成果物や判定記録だけの main への push で、apply の承認待ちが残らないようにする。`envs/` と `modules/` の外で IaC が変わる場合は、手動の起動（`workflow_dispatch`）で apply する
+- TI15: TI1〜TI4 は段階 7 の時点の決定で、見直しの時期を「段階 8 の設計」としていた。部品の版は、雛形ごとに上げる（actions の README の「版の上げ方」）
