@@ -39,13 +39,16 @@
 | `fe_bucket_name` | FE の配信元の S3 バケット名 | `deploy-fe` |
 | `fe_distribution_id` | FE の CloudFront の配信の ID | `deploy-fe` |
 | `fe_url` | FE の URL（`https://` で始める） | `smoke` |
-| `be_url` | BE の URL（`https://` で始める）。FE のビルドの `VITE_API_BASE_URL` にも使う | `deploy-fe`、`smoke` |
+| `be_url` | BE の URL（`https://` で始める）。FE のビルドの `VITE_API_BASE_URL` にも使う | `read-outputs`（`build-fe` へ渡す）、`smoke` |
 | `be_instance_id` | BE の EC2 のインスタンスの ID | `deploy-be` |
 | `be_artifact_bucket_name` | BE の配布物を置く S3 バケット名 | `deploy-be` |
 
 - 8-2 の「疎通の確認」の表の「URL の出力」には、この表の URL の出力（`fe_url`、`be_url`）を書く
 - BE のインスタンスは、Systems Manager の管理対象（SSM Agent と `AmazonSSMManagedInstanceCore`）、AWS CLI、Node.js 24、`be_artifact_bucket_name` の読み取りの権限、systemd のユニット `app`（作業ディレクトリ `/opt/app/current`、起動 `node dist/server.js`、設定値 `PORT`・`CORS_ORIGIN`・`DATABASE_PATH`）を持つ。データベースのファイルは `/opt/app/releases/` の外に置く
 - デプロイは、配布物を `/opt/app/releases/<コミット>/` に展開し、`/opt/app/current` を向け替えて `app` を再起動する（actions の部品 `deploy-ec2-ssm`）
+- `be_url` は秘密でない値にする（アカウント ID を含めない）。job `read-outputs` が job の出力で `build-fe` へ渡し、伏せた値を含む出力は渡らない
+- BE の配布物は、x86_64 の runner で依存を入れて作る。インスタンスの CPU の種類が違うと、ネイティブの依存を含む配布物は動かない
+- fe と be のリポジトリは公開にする（ビルドの job が認証情報なしで取り出す）
 
 ### 秘密の値
 

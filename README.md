@@ -165,7 +165,7 @@ CCSDD エコシステム（Claude Code を前提にしたスペック駆動開�
 | `iac-check` | CI の job（actions の部品 `terraform-check` を呼ぶ） | IaC の静的検査（整形、backend なしの初期化と検証、tflint）。認証情報を使わない |
 | `plan` | CI の job（actions の部品 `terraform-plan` を呼ぶ） | plan 用のロールで環境ごとに plan し、要約（件数とアドレス）を PR に出す |
 | `apply` | workflow `apply` の job（actions の部品 `terraform-plan` と `terraform-apply` を呼ぶ） | main へのマージの後に、環境ごとに plan を出し、environment の承認の後に apply する |
-| `deploy-fe`、`deploy-be`、`smoke` | workflow `deploy` の job（actions の部品 `deploy-static-s3`、`deploy-ec2-ssm`、`smoke` を呼ぶ） | 7-2 の固定先の fe と be をビルドして配り、疎通を確かめる。所有者が手動で起動する |
+| `check`、`read-outputs`、`build-fe`、`build-be`、`deploy-fe`、`deploy-be`、`smoke` | workflow `deploy` の job（actions の部品 `terraform-check`、`terraform-output`、`build-node`、`deploy-static-s3`、`deploy-ec2-ssm`、`smoke` を呼ぶ） | 7-2 の固定先の fe と be をビルドして配り、疎通を確かめる。所有者が手動で起動する |
 | `main` | ruleset | 削除・force push の禁止、PR 必須、必須チェック |
 | `stage` | ruleset | `stage-*` と `issue-*` の force push の禁止 |
 
@@ -194,8 +194,21 @@ PR の種類（[`reference/process/gates.md`](./.ccsdd/docs/reference/process/ga
 - 判定の PR（`stage-<n>` → main）は、判定者が判定記録の「人の判定」を書くまで `gate-check` が不合格になる。書いて CI が合格したら、判定者がマージコミットでマージする（GitHub の「Create a merge commit」）。squash と rebase では、判定記録の「対象」のコミットが main の履歴に残らず、以後の `gate-check` が不合格になる（core の L191）
 - `iac-check`: `envs/` の下に環境（`*.tf` を持つディレクトリ）があるとき、`terraform fmt -check`、環境ごとの `terraform init -backend=false` と `terraform validate`、環境とモジュールごとの tflint（`.tflint.hcl`）を行う。環境が無ければ（雛形の状態）検査せずに合格する
 - `plan`: 同じリポジトリのブランチからの PR だけで動き、フォークからの PR では skipped になる（`pull_request_target` は使わない）。secret `AWS_PLAN_ROLE_ARN` のロールを OIDC で引き受け、secret `TF_STATE_BUCKET` の state で環境ごとに plan する。plan の全文は実行のログに、要約（追加・変更・削除の件数とアドレス）は実行の要約と PR のコメントに出る。環境が無ければ、認証もせずに合格する
-- `apply`（workflow `apply`）: `envs/` か `modules/` を変えた main への push と手動の起動で動く。job `plan` が環境ごとの plan を出し、job `apply` が environment（環境の名前）の承認で止まる。承認の後に、environment の secret `AWS_APPLY_ROLE_ARN` のロールで、同じ環境の plan のファイルを作って apply する
-- `deploy-fe`、`deploy-be`、`smoke`（workflow `deploy`）: 所有者が `gh workflow run deploy.yml --ref main -f environment=<環境>` で起動する。`deploy-fe` と `deploy-be` は environment の承認で止まり、承認の後に `docs/07-nfr/inputs.md` の 6-3（fe）と 5-7（be）のコミットをビルドして配る。`smoke` は plan 用のロールで IaC の出力を読み、`docs/08-infra/environments.md` の「疎通の確認」の表の行ごとに状態コードを確かめる。配る先の出力の名前は `CLAUDE.md` の「デプロイの workflow が読む出力」
+- `apply`（workflow `apply`）: `envs/` か `modules/` を変えた main への push と手動の起動で動く。job `plan` が環境ごとの plan を出し、job `apply` が environment（環境の名前）の承認で止まる。承認の後に、environment の secret `AWS_APPLY_ROLE_ARN` のロールで、同じ環境の plan のファイルを作って apply する。承認の後に plan し直すため、承認した plan と適用する内容は、その間の AWS 側の変更でずれうる（apply は同時に実行しない。ずれは job `apply` の Summary で確かめる）
+- workflow `deploy`: 所有者が `gh workflow run deploy.yml --ref main -f environment=<環境>` で起動する。job は次の順で動く
+
+  | job | 権限 | environment | AWS の認証 | 実行するコード |
+  |---|---|---|---|---|
+  | `check` | `contents: read` | なし | なし | Terraform と tflint（環境の名前と `envs/<環境>/` を確かめる） |
+  | `read-outputs` | `contents: read`、`id-token: write` | なし | plan 用のロール | Terraform（出力 `be_url` を読む） |
+  | `build-fe`、`build-be` | `contents: read` | なし | なし | 製品の fe と be（`npm ci`、`npm run build`）。`docs/07-nfr/inputs.md` の 6-3 と 5-7 のコミット |
+  | `deploy-fe`、`deploy-be` | `contents: read`、`id-token: write` | `<環境>`（承認で止まる） | apply 用のロール | Terraform と AWS CLI だけ（artifact を配る） |
+  | `smoke` | `contents: read`、`id-token: write` | なし | plan 用のロール | Terraform と curl（`docs/08-infra/environments.md` の「疎通の確認」の表） |
+
+  - 製品のコードとその依存は、認証情報も `id-token: write` も持たない `build-fe` と `build-be` だけで動かす。配布物は artifact（`fe-<コミット>`、`be-<コミット>`。保持 1 日）でデプロイの job へ渡す
+  - `check` は、environment を参照する job より前に、手入力の環境の名前を確かめる（存在しない名前の environment を参照すると、GitHub は保護の無い environment を作る）
+  - ロールバックは、前に成功した実行を Re-run all jobs で再実行する。元の実行のコミットの入力記録を読み直し、ビルドからやり直すため、artifact の保持期限を過ぎていても動く。Re-run failed jobs は使わない（成功したビルドの job が再実行されず、期限切れの artifact を取り出せない）
+  - 配る先の出力の名前は `CLAUDE.md` の「デプロイの workflow が読む出力」
 - ruleset `main` の必須チェックは、PR で動く job のすべて（`core-lock`、`gate-check`、`stage-issues`、`pr-body`、`iac-check`、`plan`）。条件に当たらずに動かなかった job（skipped）は、GitHub が合格として扱う。承認の件数は 0（TI4）
 - `stage-<n>` と `issue-<n>` はマージ後に GitHub の自動削除（`delete_branch_on_merge`）で消える。ruleset `stage` は削除を禁止しない
 

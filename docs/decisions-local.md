@@ -65,6 +65,7 @@ template-infra の段階 7 と段階 8 の分の構築で、管理リポジト�
 | TI13 | job `smoke` は plan 用のロールで IaC の出力を読み、`docs/08-infra/environments.md` の「疎通の確認」の表の全行（ヘルスチェック、代表画面、代表 API）の状態コードを確かめる | L299 | 段階 8 の縦断の後 |
 | TI14 | `apply.yml` は、`envs/` と `modules/` を変えた main への push だけで動く。apply の job は、環境ごとの plan の job の後に、環境ごとに 1 つずつ動く | L296、L297 | 段階 8 の縦断の後 |
 | TI15 | 段階 8 で TI1〜TI4 を core の L304 のとおり広げる。TI1 に `bootstrap/`、`envs/`、`modules/`、`.tflint.hcl`、TI2 に Terraform の作業ファイル、TI3 に workflow `ci` の job `iac-check`・`plan` と workflow `apply`・`deploy`、TI4 の必須チェックに `iac-check`・`plan` を足す。actions の部品は、infra の部品を足した版で呼び、template-be の版と一時的に違ってよい | L304、TI1〜TI4 | template-be が actions の版を上げたとき |
+| TI16 | workflow `deploy` は、製品のコードのビルド（`build-fe`、`build-be`）を、認証情報も `id-token: write` も environment も持たない job で行い、artifact でデプロイの job へ渡す。fe のビルドに要る BE の URL は、plan 用のロールで出力を読むだけの job `read-outputs` が渡す。手入力の環境の名前は、environment を参照する job の前の job `check` で確かめる | L296、L298 | 2 つ目のデプロイの型を足すとき |
 
 - TI9: 複数の環境を持つ製品でも、`bootstrap/` を書き換えずに apply 用のロールを使える。名前をそろえると、workflow が環境の名前から environment を決められる
 - TI10: apply の表示と `terraform output` の一覧に出さず、`terraform output -raw` から `gh secret set` へ直接渡すため
@@ -73,3 +74,4 @@ template-infra の段階 7 と段階 8 の分の構築で、管理リポジト�
 - TI13: 疎通を CI の job で行うと、Claude に外部への HTTP の許可を足さずに済む（L299）。出力を読むだけなので、apply 用のロールを使わない
 - TI14: 成果物や判定記録だけの main への push で、apply の承認待ちが残らないようにする。`envs/` と `modules/` の外で IaC が変わる場合は、手動の起動（`workflow_dispatch`）で apply する
 - TI15: TI1〜TI4 は段階 7 の時点の決定で、見直しの時期を「段階 8 の設計」としていた。部品の版は、雛形ごとに上げる（actions の README の「版の上げ方」）
+- TI16: 依存の install スクリプトは、同じ job の認証情報を読め、`id-token: write` の job では OIDC のトークンを取り直してロールを引き受けられる。fe の BE の URL はビルドの時に埋め込まれる（todo2-fe の `src/config.ts` が `VITE_API_BASE_URL` を読み、無ければ手元の BE）ため、相対パスにできない
