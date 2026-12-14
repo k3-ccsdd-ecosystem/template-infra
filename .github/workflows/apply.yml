@@ -33,7 +33,7 @@ jobs:
           persist-credentials: false
       - name: 環境の一覧と IaC の静的検査
         id: check
-        uses: k3-ccsdd-ecosystem/actions/terraform-check@ca39efebb7dcc3d338889e8e5d9cb5015bcc0a5e
+        uses: k3-ccsdd-ecosystem/actions/terraform-check@04b2ed6860ee838e76f77adb19841bb16edffdc5
         with:
           github-token: ${{ github.token }}
 
@@ -60,7 +60,7 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
           mask-aws-account-id: true
       - name: 承認の前に見る plan を出す
-        uses: k3-ccsdd-ecosystem/actions/terraform-plan@ca39efebb7dcc3d338889e8e5d9cb5015bcc0a5e
+        uses: k3-ccsdd-ecosystem/actions/terraform-plan@04b2ed6860ee838e76f77adb19841bb16edffdc5
         with:
           environments: ${{ matrix.environment }}
           state-bucket: ${{ secrets.TF_STATE_BUCKET }}
@@ -90,7 +90,7 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
           mask-aws-account-id: true
       - name: plan のファイルを作って apply する
-        uses: k3-ccsdd-ecosystem/actions/terraform-apply@ca39efebb7dcc3d338889e8e5d9cb5015bcc0a5e
+        uses: k3-ccsdd-ecosystem/actions/terraform-apply@04b2ed6860ee838e76f77adb19841bb16edffdc5
         with:
           environment: ${{ matrix.environment }}
           state-bucket: ${{ secrets.TF_STATE_BUCKET }}

@@ -21,7 +21,7 @@ jobs:
           path: product
           persist-credentials: false
       - name: 配布物（.ccsdd/ と .claude/）が core.lock と一致する（sync-core --check）
-        uses: k3-ccsdd-ecosystem/actions/core-lock@ca39efebb7dcc3d338889e8e5d9cb5015bcc0a5e
+        uses: k3-ccsdd-ecosystem/actions/core-lock@04b2ed6860ee838e76f77adb19841bb16edffdc5
         with:
           type: infra
 
@@ -35,7 +35,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: 成果物と判定記録を検査する（gate-check --pr-check）
-        uses: k3-ccsdd-ecosystem/actions/gate-check@ca39efebb7dcc3d338889e8e5d9cb5015bcc0a5e
+        uses: k3-ccsdd-ecosystem/actions/gate-check@04b2ed6860ee838e76f77adb19841bb16edffdc5
 
   stage-issues:
     name: stage-issues
@@ -46,7 +46,7 @@ jobs:
       issues: read
     steps:
       - name: ラベル stage-<n> の開いている Issue が 0 件
-        uses: k3-ccsdd-ecosystem/actions/stage-issues@ca39efebb7dcc3d338889e8e5d9cb5015bcc0a5e
+        uses: k3-ccsdd-ecosystem/actions/stage-issues@04b2ed6860ee838e76f77adb19841bb16edffdc5
         with:
           github-token: ${{ github.token }}
 
@@ -59,7 +59,7 @@ jobs:
         with:
           persist-credentials: false
       - name: 整形、backend なしの初期化と検証、tflint
-        uses: k3-ccsdd-ecosystem/actions/terraform-check@ca39efebb7dcc3d338889e8e5d9cb5015bcc0a5e
+        uses: k3-ccsdd-ecosystem/actions/terraform-check@04b2ed6860ee838e76f77adb19841bb16edffdc5
         with:
           github-token: ${{ github.token }}
 
@@ -84,7 +84,7 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
           mask-aws-account-id: true
       - name: 環境ごとに plan し、要約を PR に出す
-        uses: k3-ccsdd-ecosystem/actions/terraform-plan@ca39efebb7dcc3d338889e8e5d9cb5015bcc0a5e
+        uses: k3-ccsdd-ecosystem/actions/terraform-plan@04b2ed6860ee838e76f77adb19841bb16edffdc5
         with:
           state-bucket: ${{ secrets.TF_STATE_BUCKET }}
           github-token: ${{ github.token }}
