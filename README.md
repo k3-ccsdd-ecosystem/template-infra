@@ -236,11 +236,17 @@ PR の種類（[`reference/process/gates.md`](./.ccsdd/docs/reference/process/ga
    aws iam list-open-id-connect-providers --query "OpenIDConnectProviderList[].Arn" --output text
    ```
 
+4. リポジトリの OIDC トークンの `sub` の接頭辞を控える。`repo:<組織>/<製品>-infra` か `repo:<組織>@<数字>/<製品>-infra@<数字>` の形の 1 行が出る。4-2 の 1 で `oidc_subject_prefix` に書く:
+
+   ```bash
+   gh api repos/<組織>/<製品>-infra/actions/oidc/customization/sub --jq .sub_claim_prefix
+   ```
+
 ### 4-2. bootstrap の apply
 
 すべて `bootstrap/` で実行する。
 
-1. 値のファイルを作り、`name_prefix`、`github_org`、`github_repo`、`github_environments`、`budget_email` を書く（`terraform.tfvars` はコミットしない）:
+1. 値のファイルを作り、`name_prefix`、`github_org`、`github_repo`、`github_environments`、`budget_email`、`oidc_subject_prefix`（4-1 の 4 で控えた 1 行。例: `oidc_subject_prefix = "repo:<組織>@<数字>/<製品>-infra@<数字>"`）を書く（`terraform.tfvars` はコミットしない）:
 
    ```bash
    cd bootstrap
@@ -289,6 +295,10 @@ PR の種類（[`reference/process/gates.md`](./.ccsdd/docs/reference/process/ga
 
 - エラーより前に作れたリソースは state に残る。衝突を解消してから `terraform apply` をやり直せば、残りだけを作る
 - `create_oidc_provider = false` で plan が「client_id_list（Audience）に sts.amazonaws.com が無い」で止まったら、既存のプロバイダに Audience `sts.amazonaws.com` を足してから plan し直す
+
+うまくいかないとき（apply の後）:
+
+- 製品の PR の CI の job `plan` が `Not authorized to perform sts:AssumeRoleWithWebIdentity` で失敗した: `terraform.tfvars` の `oidc_subject_prefix` が、4-1 の 4 のコマンドの出力と同じかを確かめる。違えば直して、4-2 の 3 と同じく `terraform apply` で更新する（ロールの信頼ポリシーだけが変わる）
 
 ### 4-3. GitHub の設定
 

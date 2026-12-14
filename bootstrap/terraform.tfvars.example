@@ -4,9 +4,11 @@ github_org          = "<組織>"
 github_repo         = "<製品>-infra"
 github_environments = ["<環境>"]
 budget_email        = "you@example.com"
+# gh api repos/<組織>/<製品>-infra/actions/oidc/customization/sub --jq .sub_claim_prefix の値（README の「4-1. 前の確かめ」）
+oidc_subject_prefix = "repo:<組織>@<組織の ID>/<製品>-infra@<リポジトリの ID>"
 
 # 既定から変えるときだけ書く
 # region               = "ap-northeast-1"
 # create_oidc_provider = false   # アカウントに GitHub Actions 用の OIDC プロバイダが無いときだけ true
 # budget_limit_usd     = 15
-# plan_subjects        = ["repo:<組織>/<製品>-infra:pull_request", "repo:<組織>/<製品>-infra:ref:refs/heads/main"]
+# plan_subjects        = ["<oidc_subject_prefix>:pull_request", "<oidc_subject_prefix>:ref:refs/heads/main"]

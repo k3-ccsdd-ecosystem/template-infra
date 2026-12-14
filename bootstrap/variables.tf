@@ -35,6 +35,17 @@ variable "github_repo" {
   }
 }
 
+variable "oidc_subject_prefix" {
+  description = "GitHub の OIDC トークンの sub の接頭辞。gh api repos/<組織>/<リポジトリ>/actions/oidc/customization/sub --jq .sub_claim_prefix の値（例: repo:<組織>@<ID>/<リポジトリ>@<ID>）。空のときは repo:<github_org>/<github_repo>"
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = var.oidc_subject_prefix == "" || can(regex("^repo:[^:*\\s]+$", var.oidc_subject_prefix))
+    error_message = "oidc_subject_prefix は repo: で始め、: とワイルドカード（*）と空白を含めない（:pull_request などを後ろに付けて StringEquals で比べるため）。"
+  }
+}
+
 variable "github_environments" {
   description = "apply 用のロールを引き受けられる GitHub の environment の名前（envs/<環境> と同じ名前）"
   type        = list(string)
@@ -46,7 +57,7 @@ variable "github_environments" {
 }
 
 variable "plan_subjects" {
-  description = "plan 用のロールを引き受けられる OIDC トークンの sub。null のときは repo:<org>/<repo>:pull_request と repo:<org>/<repo>:ref:refs/heads/main"
+  description = "plan 用のロールを引き受けられる OIDC トークンの sub。null のときは <oidc_subject_prefix>:pull_request と <oidc_subject_prefix>:ref:refs/heads/main"
   type        = list(string)
   default     = null
 
