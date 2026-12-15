@@ -196,7 +196,7 @@ PR の種類（[`reference/process/gates.md`](./.ccsdd/docs/reference/process/ga
 - 判定の PR（`stage-<n>` → main）は、判定者が判定記録の「人の判定」を書くまで `gate-check` が不合格になる。書いて CI が合格したら、判定者がマージコミットでマージする（GitHub の「Create a merge commit」）。squash と rebase では、判定記録の「対象」のコミットが main の履歴に残らず、以後の `gate-check` が不合格になる（core の L191）
 - `iac-check`: `envs/` の下に環境（`*.tf` を持つディレクトリ）があるとき、`terraform fmt -check`、環境ごとの `terraform init -backend=false` と `terraform validate`、環境とモジュールごとの tflint（`.tflint.hcl`）を行う。環境が無ければ（雛形の状態）検査せずに合格する
 - `plan`: 同じリポジトリのブランチからの PR だけで動き、フォークからの PR では skipped になる（`pull_request_target` は使わない）。secret `AWS_PLAN_ROLE_ARN` のロールを OIDC で引き受け、secret `TF_STATE_BUCKET` の state で環境ごとに plan する。plan の全文は実行のログに、要約（追加・変更・削除の件数とアドレス）は実行の要約と PR のコメントに出る。環境が無ければ、認証もせずに合格する
-- `plan` と `apply` の New Relic の値（段階 9）: リポジトリの変数 `NEW_RELIC_API_KEY_PARAMETER` があるときだけ、ロールを引き受けた後に、変数 `NEW_RELIC_ACCOUNT_ID` を実行のログで伏せて `NEW_RELIC_ACCOUNT_ID`・`NEW_RELIC_REGION` を環境変数に入れ、actions の部品 `ssm-parameter-env` でそのパラメータ（User キー）を読んで伏せ、`NEW_RELIC_API_KEY` に入れる。変数が無ければ（雛形自身と段階 9 の前の製品）、この 2 つの step は skipped になり、plan と apply は段階 9 の前と同じに動く。secret `ALERT_EMAIL` と変数 `ALERT_TEST_THRESHOLDS`（無ければ `{}`）は、いつも `TF_VAR_alert_email`・`TF_VAR_alert_test_thresholds` で渡す（変数を宣言していなければ Terraform は読まない）。設定は「New Relic の準備」
+- `plan` と `apply` の New Relic の値（段階 9）: リポジトリの変数 `NEW_RELIC_API_KEY_PARAMETER` があるときだけ、ロールを引き受けた後に、secret `NEW_RELIC_ACCOUNT_ID`（アカウント ID）と変数 `NEW_RELIC_REGION` を確かめて `NEW_RELIC_ACCOUNT_ID`・`NEW_RELIC_REGION` を環境変数に入れ、actions の部品 `ssm-parameter-env` でそのパラメータ（User キー）を読んで伏せ、`NEW_RELIC_API_KEY` に入れる。変数が無ければ（雛形自身と段階 9 の前の製品）、この 2 つの step は skipped になり、plan と apply は段階 9 の前と同じに動く。secret `ALERT_EMAIL` と変数 `ALERT_TEST_THRESHOLDS`（無ければ `{}`）は、いつも `TF_VAR_alert_email`・`TF_VAR_alert_test_thresholds` で渡す（変数を宣言していなければ Terraform は読まない）。設定は「New Relic の準備」
 - `apply`（workflow `apply`）: `envs/`、`modules/`、`observability/` を変えた main への push と手動の起動で動く。job `plan` が環境ごとの plan を出し、job `apply` が environment（環境の名前）の承認で止まる。承認の後に、environment の secret `AWS_APPLY_ROLE_ARN` のロールで、同じ環境の plan のファイルを作って apply する。承認の後に plan し直すため、承認した plan と適用する内容は、その間の AWS 側の変更でずれうる（apply は同時に実行しない。ずれは job `apply` の Summary で確かめる）
 - workflow `deploy`: 所有者が `gh workflow run deploy.yml --ref main -f environment=<環境>` で起動する。job は次の順で動く
 
@@ -384,13 +384,14 @@ PR の種類（[`reference/process/gates.md`](./.ccsdd/docs/reference/process/ga
 | `/newrelic/user-api-key`（名前は例） | SSM の SecureString | AWS（変数 `AWS_REGION` のリージョン。東京） | New Relic の User キー（Terraform の provider が使う） |
 | `/newrelic/license-key` | SSM の SecureString | 同上 | New Relic のライセンスキー（BE のホストのエージェントが使う。名前は `CLAUDE.md` の「BE のホストのライセンスキー」） |
 | `NEW_RELIC_API_KEY_PARAMETER` | 変数 | リポジトリ | User キーのパラメータ名 |
-| `NEW_RELIC_ACCOUNT_ID` | 変数 | リポジトリ | New Relic のアカウント ID（数字） |
+| `NEW_RELIC_ACCOUNT_ID` | secret | リポジトリ | New Relic のアカウント ID（数字） |
 | `NEW_RELIC_REGION` | 変数 | リポジトリ | New Relic のリージョン（`US` か `EU`） |
 | `ALERT_EMAIL` | secret | リポジトリ | 通知先のメールアドレス |
 | `ALERT_TEST_THRESHOLDS` | 変数 | リポジトリ | 発報試験のときだけ置く（段階 9 の手順の「発報試験」） |
 
 - 2 つのパラメータは、製品によらず所有者が使う。Terraform で管理せず、環境の破棄でも消さない（core の L337）
 - 変数 `NEW_RELIC_API_KEY_PARAMETER` を入れた後の plan と apply は、`NEW_RELIC_ACCOUNT_ID` と `NEW_RELIC_REGION` が無いと失敗する（「CI と ruleset」の `plan` と `apply` の New Relic の値）
+- アカウント ID は変数に置かない。変数は実行のログで自動では伏せられず、step の見出しに値が出る（core の L337）
 
 ### 5-1. アカウントとキー
 
@@ -424,12 +425,12 @@ REPO=<組織>/<製品>-infra
 gh variable set NEW_RELIC_API_KEY_PARAMETER --repo "$REPO" --body /newrelic/user-api-key
 gh variable set NEW_RELIC_REGION --repo "$REPO" --body US   # EU のアカウントなら EU
 read -rs NR_VALUE   # アカウント ID を入力して Enter
-gh variable set NEW_RELIC_ACCOUNT_ID --repo "$REPO" --body "$NR_VALUE"
+gh secret set NEW_RELIC_ACCOUNT_ID --repo "$REPO" --body "$NR_VALUE"
 read -rs NR_VALUE   # 通知先のメールアドレスを入力して Enter
 gh secret set ALERT_EMAIL --repo "$REPO" --body "$NR_VALUE"
 unset NR_VALUE
-gh variable list --repo "$REPO"   # NEW_RELIC_API_KEY_PARAMETER、NEW_RELIC_ACCOUNT_ID、NEW_RELIC_REGION が出る
-gh secret list --repo "$REPO"     # ALERT_EMAIL が出る
+gh variable list --repo "$REPO"   # NEW_RELIC_API_KEY_PARAMETER、NEW_RELIC_REGION が出る
+gh secret list --repo "$REPO"     # NEW_RELIC_ACCOUNT_ID、ALERT_EMAIL が出る
 ```
 
 - 最初の監視の実装の PR の CI の job `plan` で、plan 用のロールがパラメータを読めることと、New Relic の認証が通ることを確かめる
@@ -479,7 +480,7 @@ aws ssm get-command-invocation --command-id "$CMD" --instance-id "$INSTANCE" --q
 | 対象 | 扱い | 消し方 |
 |---|---|---|
 | Terraform が作った New Relic のリソース（アラート条件、通知、ダッシュボード、ブラウザのアプリなど） | 消す | 環境の破棄（`terraform destroy`）で消える |
-| GitHub の変数 `NEW_RELIC_API_KEY_PARAMETER`・`NEW_RELIC_ACCOUNT_ID`・`NEW_RELIC_REGION`・`ALERT_TEST_THRESHOLDS`、secret `ALERT_EMAIL` | 消す（リポジトリを残すとき） | `gh variable delete <名前> --repo <組織>/<製品>-infra`、`gh secret delete ALERT_EMAIL --repo <組織>/<製品>-infra` |
+| GitHub の変数 `NEW_RELIC_API_KEY_PARAMETER`・`NEW_RELIC_REGION`・`ALERT_TEST_THRESHOLDS`、secret `NEW_RELIC_ACCOUNT_ID`・`ALERT_EMAIL` | 消す（リポジトリを残すとき） | `gh variable delete <名前> --repo <組織>/<製品>-infra`、`gh secret delete <名前> --repo <組織>/<製品>-infra` |
 | SSM のパラメータ（User キー、ライセンスキー） | 消さない | — |
 | New Relic のアカウントと User キー | 消さない | — |
 
