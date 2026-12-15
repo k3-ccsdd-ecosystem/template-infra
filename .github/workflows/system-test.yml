@@ -1,0 +1,174 @@
+name: system-test
+
+# 段階 10 の実環境試験（.ccsdd/docs/reference/process/stages/stage-10.md の「試験の実行」と「SLI の実測」）。所有者が手動で起動し、job approve の environment の承認で止まる
+# 製品の試験のスクリプト（k6 の JavaScript）は、認証情報も environment も id-token も持たない job（check、run）だけで動かす。
+# 承認を待つ job（approve）は何も実行せず、認証情報のある job（read-outputs、sli）は製品のスクリプトを動かさない（core の L349、actions の README の「認証情報と第三者のコード」）
+# 試験のファイルは、リモートに stage-10 があればその先端から、無ければ取り出した main から読む。job check が検査したコミットを job run に渡し、承認の前に検査したファイルで試験する
+# 結果は job run と sli のログに、接頭辞 ccsdd-result の 1 行の JSON で出る。10-4・10-5 の skill は run-name の 2 語目（test）と、load では 3 語目（scenario）で実行を見分ける
+# 手順は actions の部品 terraform-check・terraform-output・k6-run・ssm-parameter-env・newrelic-nrql にある（https://github.com/k3-ccsdd-ecosystem/actions）
+run-name: system-test ${{ inputs.test }} ${{ inputs.test == 'load' && format('{0} ', inputs.scenario) || '' }}${{ inputs.environment }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: 試験する環境（envs/<環境> と GitHub の environment の名前）
+        required: true
+        type: string
+      test:
+        description: 試験の種類（integration は外部結合試験、load は負荷試験）
+        required: true
+        type: choice
+        options:
+          - integration
+          - load
+      scenario:
+        description: test が load のときの TST の ID（例 TST-3）。integration では使わない
+        required: false
+        type: string
+        default: ""
+
+permissions: {}
+
+# 同じ環境の試験を同時に 1 つだけ走らせる（負荷試験のシナリオは 1 つずつ起動する。段階 10 の手順の「試験の起動と承認」）
+concurrency:
+  group: system-test-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: check
+    # environment を参照する job の前に、手入力の環境の名前と envs/<環境>/ を確かめ、スクリプトの決まりと負荷の上限を検査する（承認の前に所有者が結果を見る）
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      ref: ${{ steps.k6.outputs.ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 環境の名前を確かめ、IaC を静的に検査する
+        uses: k3-ccsdd-ecosystem/actions/terraform-check@e7ef065eac2708aed74f53eb6fb3eb02b766074f
+        with:
+          expect-environment: ${{ inputs.environment }}
+          github-token: ${{ github.token }}
+      - name: 試験のスクリプトの決まりと負荷の上限を検査する（試験は実行しない）
+        id: k6
+        uses: k3-ccsdd-ecosystem/actions/k6-run@e7ef065eac2708aed74f53eb6fb3eb02b766074f
+        with:
+          mode: check
+          test: ${{ inputs.test }}
+          scenario: ${{ inputs.test == 'load' && inputs.scenario || '' }}
+
+  read-outputs:
+    name: read-outputs
+    needs: check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      values: ${{ steps.read.outputs.values }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: plan 用のロール（読み取り専用）を OIDC で引き受ける。IaC の出力を読むだけ
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: 試験の宛先の FE と BE の URL を読む
+        id: read
+        uses: k3-ccsdd-ecosystem/actions/terraform-output@e7ef065eac2708aed74f53eb6fb3eb02b766074f
+        with:
+          environment: ${{ inputs.environment }}
+          state-bucket: ${{ secrets.TF_STATE_BUCKET }}
+          names: fe_url be_url
+
+  approve:
+    name: approve
+    # environment の承認を待つだけの job。checkout も製品のスクリプトも実行しない（environment を持つ job は認証情報のある job に当たる）
+    needs: [check, read-outputs]
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions: {}
+    steps:
+      - name: 承認を待つだけ（job run が試験を実行する）
+        run: echo "承認された。job run が試験を実行する"
+
+  run:
+    name: run
+    # 承認の後に試験を実行する。environment、id-token、AWS の認証、secret を持たない
+    needs: [check, read-outputs, approve]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      start-ms: ${{ steps.k6.outputs.start-ms }}
+      end-ms: ${{ steps.k6.outputs.end-ms }}
+      requests: ${{ steps.k6.outputs.requests }}
+      nrql-query: ${{ steps.k6.outputs.nrql-query }}
+      nrql-count-query: ${{ steps.k6.outputs.nrql-count-query }}
+      nrql-condition: ${{ steps.k6.outputs.nrql-condition }}
+      nrql-resources: ${{ steps.k6.outputs.nrql-resources }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: job check が検査したファイルで、k6 の試験を実行する
+        id: k6
+        uses: k3-ccsdd-ecosystem/actions/k6-run@e7ef065eac2708aed74f53eb6fb3eb02b766074f
+        with:
+          mode: run
+          test: ${{ inputs.test }}
+          scenario: ${{ inputs.test == 'load' && inputs.scenario || '' }}
+          ref: ${{ needs.check.outputs.ref }}
+          fe-url: ${{ fromJSON(needs.read-outputs.outputs.values).fe_url }}
+          be-url: ${{ fromJSON(needs.read-outputs.outputs.values).be_url }}
+
+  sli:
+    name: sli
+    # 負荷試験だけ。k6 のしきい値の不合格で run が失敗しても SLI を測る。k6 を実行する前に止まった（end-ms が空）なら動かさない
+    needs: run
+    if: ${{ !cancelled() && inputs.test == 'load' && needs.run.outputs.end-ms != '' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: New Relic の準備（段階 9）があることを確かめる
+        env:
+          PARAMETER: ${{ vars.NEW_RELIC_API_KEY_PARAMETER }}
+        run: |
+          if [ -z "$PARAMETER" ]; then
+            echo "::error::変数 NEW_RELIC_API_KEY_PARAMETER が無い。README の「New Relic の準備」の変数と secret を置く"
+            exit 1
+          fi
+      - name: plan 用のロール（読み取り専用）を OIDC で引き受ける。New Relic の User キーのパラメータを読むだけ
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          mask-aws-account-id: true
+      - name: New Relic の User キーを SSM Parameter Store から読み、伏せて NEW_RELIC_API_KEY に入れる
+        uses: k3-ccsdd-ecosystem/actions/ssm-parameter-env@e7ef065eac2708aed74f53eb6fb3eb02b766074f
+        with:
+          parameter-name: ${{ vars.NEW_RELIC_API_KEY_PARAMETER }}
+          env-name: NEW_RELIC_API_KEY
+      - name: SLI の NRQL を k6 の実行の時間の範囲で実行し、合格の条件と比べる
+        uses: k3-ccsdd-ecosystem/actions/newrelic-nrql@e7ef065eac2708aed74f53eb6fb3eb02b766074f
+        env:
+          NEW_RELIC_ACCOUNT_ID: ${{ secrets.NEW_RELIC_ACCOUNT_ID }}
+        with:
+          region: ${{ vars.NEW_RELIC_REGION }}
+          query: ${{ needs.run.outputs.nrql-query }}
+          count-query: ${{ needs.run.outputs.nrql-count-query }}
+          condition: ${{ needs.run.outputs.nrql-condition }}
+          start-ms: ${{ needs.run.outputs.start-ms }}
+          end-ms: ${{ needs.run.outputs.end-ms }}
+          requests: ${{ needs.run.outputs.requests }}
+          resources: ${{ needs.run.outputs.nrql-resources }}

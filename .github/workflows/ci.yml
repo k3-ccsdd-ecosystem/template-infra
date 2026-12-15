@@ -21,7 +21,7 @@ jobs:
           path: product
           persist-credentials: false
       - name: 配布物（.ccsdd/ と .claude/）が core.lock と一致する（sync-core --check）
-        uses: k3-ccsdd-ecosystem/actions/core-lock@4dd3acd2d867054ea0326bde4328598c239c8432
+        uses: k3-ccsdd-ecosystem/actions/core-lock@e7ef065eac2708aed74f53eb6fb3eb02b766074f
         with:
           type: infra
 
@@ -35,7 +35,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: 成果物と判定記録を検査する（gate-check --pr-check）
-        uses: k3-ccsdd-ecosystem/actions/gate-check@4dd3acd2d867054ea0326bde4328598c239c8432
+        uses: k3-ccsdd-ecosystem/actions/gate-check@e7ef065eac2708aed74f53eb6fb3eb02b766074f
 
   stage-issues:
     name: stage-issues
@@ -46,7 +46,7 @@ jobs:
       issues: read
     steps:
       - name: ラベル stage-<n> の開いている Issue が 0 件
-        uses: k3-ccsdd-ecosystem/actions/stage-issues@4dd3acd2d867054ea0326bde4328598c239c8432
+        uses: k3-ccsdd-ecosystem/actions/stage-issues@e7ef065eac2708aed74f53eb6fb3eb02b766074f
         with:
           github-token: ${{ github.token }}
 
@@ -59,7 +59,7 @@ jobs:
         with:
           persist-credentials: false
       - name: 整形、backend なしの初期化と検証、tflint
-        uses: k3-ccsdd-ecosystem/actions/terraform-check@4dd3acd2d867054ea0326bde4328598c239c8432
+        uses: k3-ccsdd-ecosystem/actions/terraform-check@e7ef065eac2708aed74f53eb6fb3eb02b766074f
         with:
           github-token: ${{ github.token }}
 
@@ -107,12 +107,12 @@ jobs:
           printf 'NEW_RELIC_ACCOUNT_ID=%s\nNEW_RELIC_REGION=%s\n' "$ACCOUNT_ID" "$REGION" >> "$GITHUB_ENV"
       - name: New Relic の User キーを SSM Parameter Store から読み、伏せて NEW_RELIC_API_KEY に入れる
         if: hashFiles('envs/*/*.tf') != '' && vars.NEW_RELIC_API_KEY_PARAMETER != ''
-        uses: k3-ccsdd-ecosystem/actions/ssm-parameter-env@4dd3acd2d867054ea0326bde4328598c239c8432
+        uses: k3-ccsdd-ecosystem/actions/ssm-parameter-env@e7ef065eac2708aed74f53eb6fb3eb02b766074f
         with:
           parameter-name: ${{ vars.NEW_RELIC_API_KEY_PARAMETER }}
           env-name: NEW_RELIC_API_KEY
       - name: 環境ごとに plan し、要約を PR に出す
-        uses: k3-ccsdd-ecosystem/actions/terraform-plan@4dd3acd2d867054ea0326bde4328598c239c8432
+        uses: k3-ccsdd-ecosystem/actions/terraform-plan@e7ef065eac2708aed74f53eb6fb3eb02b766074f
         with:
           state-bucket: ${{ secrets.TF_STATE_BUCKET }}
           github-token: ${{ github.token }}

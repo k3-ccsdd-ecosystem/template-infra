@@ -1,6 +1,6 @@
 # 構成規約（infra）
 
-この infra リポジトリの成果物と IaC コードの置き場と書き方、雛形と core が持つファイル。段階 7〜9 の skill は、この規約の置き場に書く。
+この infra リポジトリの成果物と IaC コードの置き場と書き方、雛形と core が持つファイル。段階 7〜10 の skill は、この規約の置き場に書く。
 
 ## 1. 層とディレクトリ
 
@@ -9,6 +9,7 @@
 | `docs/07-nfr/` | 段階 7 の成果物（入力記録 `inputs.md`、非機能要件書 `requirements.md`） |
 | `docs/08-infra/` | 段階 8 の成果物（`architecture.md`、`environments.md`、`requests.md`、`pipeline.md`、`deploy.md`、`operation.md`） |
 | `docs/09-observability/` | 段階 9 の成果物（`operations.md`、`sli.md`、`alerts.md`、`requests.md`、`runbook.md`、`alert-tests.md`） |
+| `docs/10-system-test/` | 段階 10 の成果物（入力記録 `inputs.md`、`integration.md`、`load.md`、`integration-results.md`、`load-results.md`、`defects.md`）と試験のスクリプト（`integration.js`、`load/TST-<n>.js`） |
 | `gates/` | 判定記録（`gate-<n>.md`）と機械チェックの結果 |
 | `envs/<環境>/` | 環境ごとの Terraform のルートモジュール（backend、provider、版の制約、`.terraform.lock.hcl`、モジュールの呼び出し、出力） |
 | `modules/<モジュール>/` | 一緒に作り一緒に変えるリソースのまとまり（8-1 のリソース一覧の「モジュール」） |
@@ -18,6 +19,7 @@
 - `<環境>` の名前は小文字・数字・`_`・`-` で、GitHub の environment の名前と同じにする（apply とデプロイの workflow が、環境の名前を environment に使う）
 - 8-6 の実装ループは `envs/` と `modules/` だけを変える。`bootstrap/` と `.github/workflows/` は変えない
 - 9-6 の実装ループは `observability/`、`envs/`、`modules/`（BE のホストの計装の分だけ）を変える。`bootstrap/` と `.github/workflows/` は変えない
+- 10-2・10-3 は `docs/10-system-test/` だけを変える。試験は workflow `system-test` が行う（「k6 のスクリプトの決まり（段階 10）」）
 - `observability/<モジュール>/` は、`envs/<環境>/` から `module` で呼ぶ（別の root にせず、同じ state に入れる）。`modules/` の直下は 8-1 のリソース一覧と照合するため、監視のモジュールを `modules/` に置かない（core の L335）
 
 ## 2. Terraform の書き方
@@ -72,8 +74,8 @@
 |---|---|---|
 | `fe_bucket_name` | FE の配信元の S3 バケット名 | `deploy-fe` |
 | `fe_distribution_id` | FE の CloudFront の配信の ID | `deploy-fe` |
-| `fe_url` | FE の URL（`https://` で始める） | `smoke` |
-| `be_url` | BE の URL（`https://` で始める）。FE のビルドの `VITE_API_BASE_URL` にも使う | `read-outputs`（`build-fe` へ渡す）、`smoke` |
+| `fe_url` | FE の URL（`https://` で始める） | `smoke`、workflow `system-test` の `read-outputs`（試験の `FE_URL`） |
+| `be_url` | BE の URL（`https://` で始める）。FE のビルドの `VITE_API_BASE_URL` にも使う | `read-outputs`（`build-fe` へ渡す）、`smoke`、workflow `system-test` の `read-outputs`（試験の `BE_URL`） |
 | `be_instance_id` | BE の EC2 のインスタンスの ID | `deploy-be` |
 | `be_artifact_bucket_name` | BE の配布物を置く S3 バケット名 | `deploy-be` |
 | `browser_application_id` | ブラウザのアプリ（`newrelic_browser_application`）のアプリケーション ID（段階 9） | `read-outputs`（`build-fe` の `VITE_NEW_RELIC_APPLICATION_ID` へ） |
@@ -95,7 +97,20 @@
 - アカウント ID、バケット名、ロールの ARN を成果物とコードに書かない
 - New Relic のキーとアカウント ID、通知先のメールアドレスを成果物とコードに書かない（SSM のパラメータ名と、変数・secret の名前だけを書く）
 
-## 3. コマンド
+## 3. k6 のスクリプトの決まり（段階 10）
+
+段階 10 の試験のスクリプト（`docs/10-system-test/integration.js`、`docs/10-system-test/load/TST-<n>.js`）は、workflow `system-test` の job `check`（承認の前）で actions の部品 `k6-run` が検査し、違反があれば試験を実行しない。決まりの正は `.ccsdd/docs/reference/process/stages/stage-10.md` の「試験のツールとスクリプト」「試験のデータ」「負荷の上限」、検査の項目は actions の README の「`k6-run` の検査」にある。
+
+- モジュール: k6 の組み込みのモジュール（`k6`、`k6/http` など）だけを import する。URL、ファイル、拡張（`k6/x/`）のモジュールを import しない
+- 環境変数: 稼働環境の URL と実行の ID は `__ENV.FE_URL`、`__ENV.BE_URL`、`__ENV.RUN_ID` で受け取り、スクリプトに書かない
+- 合否: 要求と check にタグ `tst`（値は `TST` の ID）を付け、`options.thresholds` に `checks{tst:<ID>}` の `rate==1` を置く
+- `handleSummary` を使わない（語も書かない）。結果は部品が k6 の終了コードと要約から読む
+- executor: `integration.js` は `shared-iterations` か `per-vu-iterations` で 1 VU・1 反復。`load/TST-<n>.js` は 1 つのシナリオだけで、`constant-arrival-rate` か `shared-iterations`。`load/TST-<n>.js` は `http_reqs` に `count<=<総リクエスト数の上限>` と `abortOnFail: true` のしきい値を置く
+- 時間: `load/TST-<n>.js` は `duration`（`shared-iterations` では `maxDuration`）と `gracefulStop` を明示し、その和を `load.md` の「上限」の時間以下にする（省くと既定の `gracefulStop` 30 秒と `maxDuration` 10 分が足される）
+- データ: 作るデータの名前にマーカー `ccsdd-test <RUN_ID>` を含め、作ったデータに対して相対で確かめ、終わりに作ったデータだけを消す。消す操作が契約（4-5）に無ければ残し、シナリオの「確かめること」（負荷試験は「負荷」）に書く
+- 手元で k6 を実行しない（配布する settings が拒否する）。検査は job `check` が行う
+
+## 4. コマンド
 
 IaC コードを変えたら、リポジトリのルートで次を合格させてからコミットする。plan のほかは認証情報が要らない。
 
@@ -109,7 +124,7 @@ IaC コードを変えたら、リポジトリのルートで次を合格させ�
 - `terraform apply` と `terraform destroy` は Claude が実行しない。apply は main へのマージの後に、environment の承認の後の workflow `apply` が行う
 - 段階の起動は `.ccsdd/scripts/run-stage.sh`、機械チェックは `.ccsdd/gate-checker/dist/gate-check.mjs`（README の「製品リポジトリの作り方」）
 
-## 4. 雛形と core が持つファイル
+## 5. 雛形と core が持つファイル
 
 構成規約、`bootstrap/`、CI・ruleset の定義は雛形が持ち、AI 設定と工程の資材は core が配る。変更は雛形（template-infra）か core へ Issue で依頼する。
 

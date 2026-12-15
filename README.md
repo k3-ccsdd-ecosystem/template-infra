@@ -1,6 +1,6 @@
 # template-infra
 
-CCSDD エコシステム（Claude Code を前提にしたスペック駆動開発）の infra リポジトリの雛形。GitHub のテンプレートとして製品の infra リポジトリ（例: `todo-infra`）を作り、段階 7（非機能要件）、段階 8（インフラ設計・構築）、段階 9（可観測性導入）を `claude -p` と対話で進める。[core](https://github.com/k3-ccsdd-ecosystem/core) の配布物（`.ccsdd/`、`.claude/`、`core.lock`）、構成規約（`CLAUDE.md`）、成果物ディレクトリ、Terraform の置き場（`envs/`、`modules/`、`observability/`）、AWS 側の最初の準備（`bootstrap/`）、CI と plan / apply・デプロイの workflow、ruleset の定義を持つ。
+CCSDD エコシステム（Claude Code を前提にしたスペック駆動開発）の infra リポジトリの雛形。GitHub のテンプレートとして製品の infra リポジトリ（例: `todo-infra`）を作り、段階 7（非機能要件）、段階 8（インフラ設計・構築）、段階 9（可観測性導入）、段階 10（実環境試験）を `claude -p` と対話で進める。[core](https://github.com/k3-ccsdd-ecosystem/core) の配布物（`.ccsdd/`、`.claude/`、`core.lock`）、構成規約（`CLAUDE.md`）、成果物ディレクトリ、Terraform の置き場（`envs/`、`modules/`、`observability/`）、AWS 側の最初の準備（`bootstrap/`）、CI と plan / apply・デプロイ・試験の workflow、ruleset の定義を持つ。
 
 製品リポジトリでは、この README を、製品の説明とこの README の手順へのリンクだけを持つ製品の README に書き換え、`docs/decisions-local.md` を消す（「製品リポジトリの作り方」の 5）。
 
@@ -118,7 +118,7 @@ CCSDD エコシステム（Claude Code を前提にしたスペック駆動開�
 - 4: 外部の貢献者の承認は、リポジトリのメンバーでない人のフォークからの PR の workflow を、所有者が承認するまで動かさない設定（画面では Settings > Actions > General の「Require approval for all external contributors」。core の L306）
 - 5: 製品リポジトリは LICENSE を置かない（全権利保留。D26）。README.md と docs/decisions-local.md は雛形の説明。製品の README は手順を持たず（手順の写しは作った時点のもので古くなるため。core の L328）、次の 2 つだけを書く:
   - 製品の説明: 製品名と 1 文の説明。LICENSE を置かないこと
-  - 手順へのリンク: template-infra の main の README（`https://github.com/k3-ccsdd-ecosystem/template-infra/blob/main/README.md`）の「1. 製品リポジトリの作り方」「4. AWS と GitHub の連携の準備」「5. core への追従」。「製品リポジトリの作り方」で製品の作業に使う手順: 段階の進め方（9・10）。雛形の暫定決定は template-infra の `docs/decisions-local.md` へのリンクにする
+  - 手順へのリンク: template-infra の main の README（`https://github.com/k3-ccsdd-ecosystem/template-infra/blob/main/README.md`）の「1. 製品リポジトリの作り方」「4. AWS と GitHub の連携の準備」「5. New Relic の準備」「6. core への追従」。「製品リポジトリの作り方」で製品の作業に使う手順: 段階の進め方（9・10）。雛形の暫定決定は template-infra の `docs/decisions-local.md` へのリンクにする
 - 7: gate-check の `--no-write` を外すと `gates/gate-7.result.json` が書かれる。この結果はコミットしない。`CCSDD_DRY_RUN=1` は、`claude -p` を起動せずに、起動するコマンドを表示して終わる
 - 8: PR のタイトルは、ID の無い PR の形（`<type>: <要約>`。[`.claude/rules/git-issue-pr.md`](./.claude/rules/git-issue-pr.md)）
 - 8: 3 で雛形の main に合わせたコミットがあれば、それも同じ PR に入る。変えたファイルが無ければ（`git status --short` が何も出さず、3 のコミットも無い）、コミットと PR を作らずに 9 へ進む
@@ -136,6 +136,7 @@ CCSDD エコシステム（Claude Code を前提にしたスペック駆動開�
 | `docs/07-nfr/` | 段階 7 の成果物 | skill が作る |
 | `docs/08-infra/` | 段階 8 の成果物 | skill が作る |
 | `docs/09-observability/` | 段階 9 の成果物 | skill が作る |
+| `docs/10-system-test/` | 段階 10 の成果物と試験のスクリプト | skill が作る |
 | `gates/` | 判定記録と機械チェックの結果 | skill と判定者 |
 | `envs/`、`modules/` | 環境ごとの Terraform と、モジュール | 8-6 の実装ループが作る（9-6 が監視の呼び出しと BE のホストの計装を足す） |
 | `observability/` | 監視の SaaS（New Relic）の Terraform のモジュール | 9-6 の実装ループが作る |
@@ -168,6 +169,7 @@ CCSDD エコシステム（Claude Code を前提にしたスペック駆動開�
 | `plan` | CI の job（actions の部品 `terraform-plan` を呼ぶ） | plan 用のロールで環境ごとに plan し、要約（件数とアドレス）を PR に出す |
 | `apply` | workflow `apply` の job（actions の部品 `terraform-plan` と `terraform-apply` を呼ぶ） | main へのマージの後に、環境ごとに plan を出し、environment の承認の後に apply する |
 | `check`、`read-outputs`、`build-fe`、`build-be`、`deploy-fe`、`deploy-be`、`smoke` | workflow `deploy` の job（actions の部品 `terraform-check`、`terraform-output`、`build-node`、`deploy-static-s3`、`deploy-ec2-ssm`、`smoke` を呼ぶ） | 7-2 の固定先の fe と be をビルドして配り、疎通を確かめる。所有者が手動で起動する |
+| `check`、`read-outputs`、`approve`、`run`、`sli` | workflow `system-test` の job（actions の部品 `terraform-check`、`terraform-output`、`k6-run`、`ssm-parameter-env`、`newrelic-nrql` を呼ぶ） | 段階 10 の外部結合試験と負荷試験を稼働環境に対して行い、負荷試験の SLI を測る。所有者が手動で起動する |
 | `main` | ruleset | 削除・force push の禁止、PR 必須、必須チェック |
 | `stage` | ruleset | `stage-*` と `issue-*` の force push の禁止 |
 
@@ -213,6 +215,28 @@ PR の種類（[`reference/process/gates.md`](./.ccsdd/docs/reference/process/ga
   - ロールバックは、前に成功した実行を Re-run all jobs で再実行する。元の実行のコミットの入力記録を読み直し、ビルドからやり直すため、artifact の保持期限を過ぎていても動く。Re-run failed jobs は使わない（成功したビルドの job が再実行されず、期限切れの artifact を取り出せない）
   - 配る先の出力の名前は `CLAUDE.md` の「デプロイの workflow が読む出力」
   - `build-fe` は、BE の URL を `VITE_API_BASE_URL`、ブラウザエージェントの値（段階 9）を `VITE_NEW_RELIC_APPLICATION_ID`・`VITE_NEW_RELIC_LICENSE_KEY` でビルドに渡す。ブラウザの出力を宣言していない環境（段階 9 の前）では、ブラウザの 2 つを渡さない
+- workflow `system-test`（段階 10）: 所有者が起動し、job `approve` の承認待ちを実行の画面（Review deployments）で承認する。起動の前に 10-3 の「上限」を確かめ、承認の前に job `check` の成功と実行の入力（環境、試験の種類、シナリオ）を確かめる。手順は [`.ccsdd/docs/how-to/stages/stage-10.md`](./.ccsdd/docs/how-to/stages/stage-10.md) の「試験の起動と承認」:
+
+  ```bash
+  gh workflow run system-test.yml --ref main -f environment=<環境> -f test=integration                 # 外部結合試験
+  gh workflow run system-test.yml --ref main -f environment=<環境> -f test=load -f scenario=TST-<n>    # 負荷試験（シナリオごとに 1 つずつ）
+  gh run list --workflow system-test.yml --limit 5                                                     # 実行の名前は system-test integration <環境>、system-test load TST-<n> <環境>
+  ```
+
+  | job | 権限 | environment | AWS の認証 | 実行するコード |
+  |---|---|---|---|---|
+  | `check` | `contents: read` | なし | なし | Terraform と tflint（環境の名前と `envs/<環境>/`）、k6（スクリプトの検査と負荷の上限の検査。試験はしない） |
+  | `read-outputs` | `contents: read`、`id-token: write` | なし | plan 用のロール | Terraform（出力 `fe_url`・`be_url` を読む） |
+  | `approve` | なし | `<環境>`（承認で止まる） | なし | 固定の文を出すだけ |
+  | `run` | `contents: read` | なし | なし | k6（`check` が検査したコミットのスクリプトで試験する） |
+  | `sli` | `contents: read`、`id-token: write` | なし | plan 用のロール | curl と jq（負荷試験だけ。SLI の NRQL を NerdGraph で実行する） |
+
+  - 製品の試験のスクリプトは、認証情報も environment も持たない `check` と `run` だけで動かす。スクリプトの決まりは `CLAUDE.md` の「k6 のスクリプトの決まり（段階 10）」
+  - 試験のファイルは、リモートに `stage-10` があればその先端から、無ければ main から読む
+  - `sli` は、段階 9 の「New Relic の準備」の値（変数 `NEW_RELIC_API_KEY_PARAMETER`・`NEW_RELIC_REGION`、secret `NEW_RELIC_ACCOUNT_ID`）を使い、plan 用のロールで User キーのパラメータを読む。変数 `NEW_RELIC_API_KEY_PARAMETER` が無ければ失敗する。k6 のしきい値の不合格で `run` が失敗しても動き、k6 を実行する前に止まったときは動かない
+  - 結果は `run` と `sli` のログに、接頭辞 `ccsdd-result ` の 1 行の JSON で出て、10-4・10-5 の skill が読む
+  - 同じ環境の試験は同時に 1 つだけ動く。後から起動した実行は前の実行が終わるまで待機（Pending）する。待機は 1 つだけで、さらに後の実行を起動すると、待機中の実行は取り消される
+  - `system-test.yml` と `docs/10-system-test/` は、workflow `apply` の push の対象（`envs/`、`modules/`、`observability/`）に当たらない
 - ruleset `main` の必須チェックは、PR で動く job のすべて（`core-lock`、`gate-check`、`stage-issues`、`pr-body`、`iac-check`、`plan`）。条件に当たらずに動かなかった job（skipped）は、GitHub が合格として扱う。承認の件数は 0（TI4）
 - `stage-<n>` と `issue-<n>` はマージ後に GitHub の自動削除（`delete_branch_on_merge`）で消える。ruleset `stage` は削除を禁止しない
 
@@ -375,7 +399,7 @@ PR の種類（[`reference/process/gates.md`](./.ccsdd/docs/reference/process/ga
 
 ## 5. New Relic の準備
 
-段階 9 で、所有者が手元で行う（[`.ccsdd/docs/how-to/stages/stage-09.md`](./.ccsdd/docs/how-to/stages/stage-09.md) の「New Relic の準備」）。キーは SSM Parameter Store に置き、GitHub の secret に置かない。値を Claude に渡さない。Claude はパラメータ、GitHub の変数と secret の設定、BE の停止と再開を行わない。
+段階 9 で、所有者が手元で行う（[`.ccsdd/docs/how-to/stages/stage-09.md`](./.ccsdd/docs/how-to/stages/stage-09.md) の「New Relic の準備」）。キーは SSM Parameter Store に置き、GitHub の secret に置かない。値を Claude に渡さない。Claude はパラメータ、GitHub の変数と secret の設定、BE の停止と再開を行わない。段階 10 の workflow `system-test` の job `sli`（負荷試験の SLI の実測）も、この節の User キーのパラメータ、変数、secret と plan 用のロールを使う。段階 10 で足す値は無い。
 
 置く値:
 
@@ -437,7 +461,7 @@ gh secret list --repo "$REPO"     # NEW_RELIC_ACCOUNT_ID、ALERT_EMAIL が出る
 
 ### 5-4. plan 用のロールがパラメータを読めないとき
 
-job `plan` の step「New Relic の User キーを SSM Parameter Store から読み…」が「読む権限が無い（権限の問題）」で失敗したら、`bootstrap/` の plan 用のロールに、そのパラメータだけを読む権限を足す。雛形のファイルを直さず、新しいファイル `bootstrap/newrelic.tf` に書く（「core への追従」の 3 は雛形のファイルを名指しで写すため、このファイルは残る）:
+job `plan` の step「New Relic の User キーを SSM Parameter Store から読み…」が「読む権限が無い（権限の問題）」で失敗したら（workflow `system-test` の job `sli` の同じ名前の step も同じ）、`bootstrap/` の plan 用のロールに、そのパラメータだけを読む権限を足す。雛形のファイルを直さず、新しいファイル `bootstrap/newrelic.tf` に書く（「core への追従」の 3 は雛形のファイルを名指しで写すため、このファイルは残る）:
 
 ```hcl
 # plan 用のロールが New Relic の User キーのパラメータを読む（README の「New Relic の準備」の 5-4）
@@ -539,7 +563,7 @@ core を更新したとき、または雛形の CI が呼ぶ actions の部品�
    ```
 
 - `core-lock` は `core.lock` の版の sync-core で照合する。`.github/workflows/` は、core を雛形と同じ版以降に配り直してから写す
-- 3: `bootstrap/` はファイルを名指しで写す。ディレクトリごと写すと、製品で置いた `bootstrap/backend.tf` が消える（`git restore --source` は雛形に無いファイルを消す）。段階 7 の時点の雛形から作ったリポジトリも、この 3 で段階 8 の分（`bootstrap/`、`envs/`、`modules/`、`.tflint.hcl`、workflow の `apply.yml`・`deploy.yml`）を受け取る。段階 9 の前の雛形から作ったリポジトリも、同じく段階 9 の分（`observability/`、構成規約、workflow の New Relic の値とブラウザの値）を受け取る。製品で置いた `bootstrap/newrelic.tf`（「New Relic の準備」の 5-4）は、名指しで写さないため残る
+- 3: `bootstrap/` はファイルを名指しで写す。ディレクトリごと写すと、製品で置いた `bootstrap/backend.tf` が消える（`git restore --source` は雛形に無いファイルを消す）。段階 7 の時点の雛形から作ったリポジトリも、この 3 で段階 8 の分（`bootstrap/`、`envs/`、`modules/`、`.tflint.hcl`、workflow の `apply.yml`・`deploy.yml`）を受け取る。段階 9 の前の雛形から作ったリポジトリも、同じく段階 9 の分（`observability/`、構成規約、workflow の New Relic の値とブラウザの値）を受け取る。段階 10 の前の雛形から作ったリポジトリも、同じく段階 10 の分（workflow の `system-test.yml`、構成規約の「k6 のスクリプトの決まり（段階 10）」）を受け取る。`docs/10-system-test/` は skill が作るため写さない。製品で置いた `bootstrap/newrelic.tf`（「New Relic の準備」の 5-4）は、名指しで写さないため残る
 - 3: `bootstrap/` を既に apply した後に写したら、`bootstrap/` で `terraform plan` を実行し、変更の内容を確かめてから apply する（所有者が行う）
 - 3: 写した `.github/rulesets/main.json` の必須チェックが変わったら、ruleset を適用し直す（ruleset の ID は `gh api repos/<組織>/<製品>-infra/rulesets --jq '.[] | select(.name == "main") | .id'`、適用は `gh api -X PUT repos/<組織>/<製品>-infra/rulesets/<ID> --input .github/rulesets/main.json`）
 - 製品の README は写さない。手順の写しを持つ製品は、追従の PR のマージの後に、README を「製品リポジトリの作り方」の 5 の形に直す PR を別に出す（追従の PR は配布物と雛形から写すファイルだけを変える）
