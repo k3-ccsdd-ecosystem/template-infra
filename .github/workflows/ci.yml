@@ -21,7 +21,7 @@ jobs:
           path: product
           persist-credentials: false
       - name: 配布物（.ccsdd/ と .claude/）が core.lock と一致する（sync-core --check）
-        uses: k3-ccsdd-ecosystem/actions/core-lock@04b2ed6860ee838e76f77adb19841bb16edffdc5
+        uses: k3-ccsdd-ecosystem/actions/core-lock@4dd3acd2d867054ea0326bde4328598c239c8432
         with:
           type: infra
 
@@ -35,7 +35,7 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: 成果物と判定記録を検査する（gate-check --pr-check）
-        uses: k3-ccsdd-ecosystem/actions/gate-check@04b2ed6860ee838e76f77adb19841bb16edffdc5
+        uses: k3-ccsdd-ecosystem/actions/gate-check@4dd3acd2d867054ea0326bde4328598c239c8432
 
   stage-issues:
     name: stage-issues
@@ -46,7 +46,7 @@ jobs:
       issues: read
     steps:
       - name: ラベル stage-<n> の開いている Issue が 0 件
-        uses: k3-ccsdd-ecosystem/actions/stage-issues@04b2ed6860ee838e76f77adb19841bb16edffdc5
+        uses: k3-ccsdd-ecosystem/actions/stage-issues@4dd3acd2d867054ea0326bde4328598c239c8432
         with:
           github-token: ${{ github.token }}
 
@@ -59,7 +59,7 @@ jobs:
         with:
           persist-credentials: false
       - name: 整形、backend なしの初期化と検証、tflint
-        uses: k3-ccsdd-ecosystem/actions/terraform-check@04b2ed6860ee838e76f77adb19841bb16edffdc5
+        uses: k3-ccsdd-ecosystem/actions/terraform-check@4dd3acd2d867054ea0326bde4328598c239c8432
         with:
           github-token: ${{ github.token }}
 
@@ -72,6 +72,10 @@ jobs:
       contents: read
       id-token: write
       pull-requests: write
+    # 段階 9 の監視の変数（core の L337）。モジュールが変数を宣言していなければ、Terraform は TF_VAR_ を読まない
+    env:
+      TF_VAR_alert_email: ${{ secrets.ALERT_EMAIL }}
+      TF_VAR_alert_test_thresholds: ${{ vars.ALERT_TEST_THRESHOLDS || '{}' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -83,8 +87,32 @@ jobs:
           role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
           mask-aws-account-id: true
+      # New Relic の provider の認証（core の L337）。変数 NEW_RELIC_API_KEY_PARAMETER があるときだけ動き、無ければ段階 9 の前と同じに plan する
+      - name: New Relic のアカウント ID を伏せ、アカウント ID とリージョンを環境変数に入れる
+        if: hashFiles('envs/*/*.tf') != '' && vars.NEW_RELIC_API_KEY_PARAMETER != ''
+        env:
+          ACCOUNT_ID: ${{ vars.NEW_RELIC_ACCOUNT_ID }}
+          REGION: ${{ vars.NEW_RELIC_REGION }}
+        run: |
+          set +x
+          [ -n "$ACCOUNT_ID" ] && echo "::add-mask::$ACCOUNT_ID"
+          if [[ ! "$ACCOUNT_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::変数 NEW_RELIC_ACCOUNT_ID が無いか、数字だけでない"
+            exit 1
+          fi
+          if [ "$REGION" != "US" ] && [ "$REGION" != "EU" ]; then
+            echo "::error::変数 NEW_RELIC_REGION が無いか、US と EU のどちらでもない"
+            exit 1
+          fi
+          printf 'NEW_RELIC_ACCOUNT_ID=%s\nNEW_RELIC_REGION=%s\n' "$ACCOUNT_ID" "$REGION" >> "$GITHUB_ENV"
+      - name: New Relic の User キーを SSM Parameter Store から読み、伏せて NEW_RELIC_API_KEY に入れる
+        if: hashFiles('envs/*/*.tf') != '' && vars.NEW_RELIC_API_KEY_PARAMETER != ''
+        uses: k3-ccsdd-ecosystem/actions/ssm-parameter-env@4dd3acd2d867054ea0326bde4328598c239c8432
+        with:
+          parameter-name: ${{ vars.NEW_RELIC_API_KEY_PARAMETER }}
+          env-name: NEW_RELIC_API_KEY
       - name: 環境ごとに plan し、要約を PR に出す
-        uses: k3-ccsdd-ecosystem/actions/terraform-plan@04b2ed6860ee838e76f77adb19841bb16edffdc5
+        uses: k3-ccsdd-ecosystem/actions/terraform-plan@4dd3acd2d867054ea0326bde4328598c239c8432
         with:
           state-bucket: ${{ secrets.TF_STATE_BUCKET }}
           github-token: ${{ github.token }}
