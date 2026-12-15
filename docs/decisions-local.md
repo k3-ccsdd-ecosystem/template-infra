@@ -1,6 +1,6 @@
 # template-infra の暫定決定
 
-template-infra の段階 7〜9 の分の構築で、管理リポジトリの決定事項（D 系）、core の暫定決定（core の `docs/explanation/decisions-local.md`、L 系。雛形の中身は L283、L304、L342）、template-be の暫定決定（TB 系）に書かれていない部分を埋めた暫定の決定。拒否・変更する場合は、該当する番号を挙げて管理リポジトリの Issue に積む。
+template-infra の段階 7〜10 の分の構築で、管理リポジトリの決定事項（D 系）、core の暫定決定（core の `docs/explanation/decisions-local.md`、L 系。雛形の中身は L283、L304、L342、L355）、template-be の暫定決定（TB 系）に書かれていない部分を埋めた暫定の決定。拒否・変更する場合は、該当する番号を挙げて管理リポジトリの Issue に積む。
 
 この文書は、GitHub のテンプレートから作った製品リポジトリにもコピーされる。製品リポジトリでは消してよい。
 
@@ -12,6 +12,7 @@ template-infra の段階 7〜9 の分の構築で、管理リポジトリの決�
 4. core の配布物
 5. 段階 8 の雛形
 6. 段階 9 の雛形
+7. 段階 10 の雛形
 
 表の「関連」は関係する上位の決定、「見直し」は決定を見直す時期。理由は各表の下に番号ごとに書く。
 
@@ -92,3 +93,19 @@ template-infra の段階 7〜9 の分の構築で、管理リポジトリの決�
 - TI19: 段階 9 の前の環境では出力が無く、部品 `terraform-output` は無い出力で失敗するため、コードの宣言を見て読む出力を決める。部品 `build-node` は値が空の行を拒むため、値が無ければ行ごと渡さない（fe から見ると値が無いのと同じ）。アカウント ID は、ブラウザエージェントの初期化に要らず（`@newrelic/browser-agent` の必須の値は `applicationID` と `licenseKey`）、公開の配信物に入るため出力にしない
 - TI20: 構成規約がパラメータ名を決めると、所有者が実装の前にパラメータを置ける。ライセンスキーはアカウントごとの値で、User キーの例（`/newrelic/user-api-key`）と同じ接頭辞にする。`EnvironmentFile=` は systemd（root）が読むため、ユニットの実行のユーザーに読む権限が要らない
 - TI21: README の「core への追従」の 3 は `bootstrap/` を名指しで写すため、製品のファイルは追従で消えない。plan 用のロールの `ReadOnlyAccess` で SecureString を復号して読めるかは、最初の監視の実装の PR の plan で確かめる（core の L337）
+
+## 7. 段階 10 の雛形
+
+| # | 決定 | 関連 | 見直し |
+|---|---|---|---|
+| TI22 | 段階 10 で TI1、TI3、TI15 を広げる。TI1 に `docs/10-system-test/`、TI3 に workflow `system-test` を足す。actions の部品は `k6-run`・`newrelic-nrql` を足した版で呼び、すべての workflow の部品を同じ版に上げる。`apply.yml` の push の対象は変えない | L349、L355、TI1、TI3、TI15 | 段階 10 の縦断の後 |
+| TI23 | `system-test.yml` の `run-name` は、`integration` では `system-test integration <環境>`、`load` では `system-test load <TST の ID> <環境>` にする。`scenario` は `load` のときだけ部品 `k6-run` に渡す | L349 | core の skill が実行の見分け方を変えたとき |
+| TI24 | job `approve` は、`permissions: {}` で、固定の文を出す step を 1 つだけ持つ。checkout も製品のスクリプトも実行しない | L349 | — |
+| TI25 | workflow `system-test` は、環境ごとに同時に 1 つだけ動かす（`concurrency` の group `system-test-<環境>`、取り消さない） | L347 | 段階 10 の縦断の後 |
+| TI26 | job `sli` は、変数 `NEW_RELIC_API_KEY_PARAMETER` が無ければ、ロールを引き受ける前に失敗する | L348、TI18 | — |
+
+- TI22: TI17 と同じく、段階ごとに雛形の範囲と部品の版を広げる。1 つのリポジトリの中の部品は同じ SHA で呼ぶ（actions の README の「部品の呼び出し方」）。`system-test.yml` と `docs/10-system-test/` は `envs/`、`modules/`、`observability/` の外にあり、成果物とスクリプトだけの main への push で apply の承認待ちが残らない（TI14 と同じ）
+- TI23: core の skill（`ccsdd-test-result`）は、`run-name` を空白で区切った 2 語目で試験の種類を、`load` では 3 語目で `TST` の ID を読む。`integration` で空の `scenario` の語を置くと空白が 2 つ続くため、語ごと置かない。部品 `k6-run` は `integration` で `scenario` を渡すと失敗するため、`integration` では手入力の `scenario` を使わない
+- TI24: GitHub Actions の job は step を 1 つ以上持つ要がある。environment を持つ job は認証情報のある job に当たり、製品のスクリプトを動かさない（core の L349）
+- TI25: 負荷試験のシナリオは 1 つずつ起動する（段階 10 の手順の「試験の起動と承認」）。同じ環境に 2 つの試験が同時に負荷を掛けると、上限（L347）の検査が実行ごとの値だけを見るため超えうる
+- TI26: plan と apply（TI18）は、変数が無ければ New Relic の step を skipped にして段階 9 の前と同じに動くが、負荷試験の合否は SLI の実測で決まるため、測れないことをエラーで示す。認証の失敗の手当ては段階 10 の手順の「うまくいかないとき」にある
