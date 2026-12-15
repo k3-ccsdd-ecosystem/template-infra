@@ -43,6 +43,7 @@
 ### 監視（段階 9）
 
 - New Relic の provider のブロック（`envs/<環境>/`）に認証の値（アカウント ID、キー、リージョン）を書かない。plan と apply の job が、環境変数 `NEW_RELIC_API_KEY`・`NEW_RELIC_ACCOUNT_ID`・`NEW_RELIC_REGION` で渡す（README の「New Relic の準備」）
+- アカウント ID は GitHub の secret `NEW_RELIC_ACCOUNT_ID` から読む。GitHub の変数に置かない（変数は実行のログで自動では伏せられず、step の見出しに値が出る。core の L337）。User キーのパラメータ名とリージョンは変数 `NEW_RELIC_API_KEY_PARAMETER`・`NEW_RELIC_REGION`
 - `observability/<モジュール>/` は `required_providers` に `newrelic = { source = "newrelic/newrelic" }` を書き、provider のブロックを持たない
 - リソースは、アラート条件が `newrelic_nrql_alert_condition`、通知が `newrelic_notification_destination`・`newrelic_notification_channel`・`newrelic_workflow`、ダッシュボードが `newrelic_one_dashboard`（D31）
 - 次の変数を `envs/<環境>/` で宣言し、監視のモジュールに渡す

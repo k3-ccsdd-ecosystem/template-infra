@@ -82,13 +82,13 @@ template-infra の段階 7〜9 の分の構築で、管理リポジトリの決�
 | # | 決定 | 関連 | 見直し |
 |---|---|---|---|
 | TI17 | 段階 9 で TI1、TI14、TI15 を広げる。TI1 に `observability/` と `docs/09-observability/`、TI14 の `apply.yml` の push の対象に `observability/` を足す。actions の部品は `ssm-parameter-env` を足した版で呼ぶ | L335、L342、TI1、TI14、TI15 | 段階 9 の縦断の後 |
-| TI18 | plan と apply の job の New Relic の認証は、変数 `NEW_RELIC_API_KEY_PARAMETER` があるときだけ、ロールを引き受けた後の 2 つの step で入れる。1 つ目は変数 `NEW_RELIC_ACCOUNT_ID` を伏せ、アカウント ID（数字）とリージョン（`US` か `EU`）を確かめて `GITHUB_ENV` に書く。2 つ目は部品 `ssm-parameter-env` で `NEW_RELIC_API_KEY` を入れる。`TF_VAR_alert_email` と `TF_VAR_alert_test_thresholds` は job の環境変数でいつも渡す | L337 | 所有者がアカウント ID の置き場を決めたとき |
+| TI18 | plan と apply の job の New Relic の認証は、変数 `NEW_RELIC_API_KEY_PARAMETER` があるときだけ、ロールを引き受けた後の 2 つの step で入れる。1 つ目は secret `NEW_RELIC_ACCOUNT_ID` のアカウント ID（数字）と変数 `NEW_RELIC_REGION` のリージョン（`US` か `EU`）を確かめて `GITHUB_ENV` に書く。2 つ目は部品 `ssm-parameter-env` で `NEW_RELIC_API_KEY` を入れる。`TF_VAR_alert_email` と `TF_VAR_alert_test_thresholds` は job の環境変数でいつも渡す | L337 | core の L337 が値の渡し方を変えたとき |
 | TI19 | デプロイの workflow は、`envs/<環境>/` が出力 `browser_application_id`・`browser_license_key` を宣言しているときだけ読み、`build-fe` に `VITE_NEW_RELIC_APPLICATION_ID`・`VITE_NEW_RELIC_LICENSE_KEY` で渡す。宣言が無ければ 2 つを渡さない。片方だけの宣言は失敗にする | L336 | template-fe の構成規約が値の名前を変えたとき |
 | TI20 | ライセンスキーのパラメータ名は `/newrelic/license-key`。BE のホストは、ユニットの起動の前に root で読み、`/run` の下の mode `0600` のファイルを `EnvironmentFile=` で渡す | L336 | 2 つ目の製品が同じ New Relic のアカウントを使うとき |
 | TI21 | plan 用のロールがパラメータを読めないときの権限は、雛形の `bootstrap/` のファイルを変えず、製品が置く `bootstrap/newrelic.tf` に、パラメータの ARN に絞った `ssm:GetParameter` を書く（README の「New Relic の準備」の 5-4） | L337 | 最初の監視の実装の PR の plan の後 |
 
 - TI17: TI15 と同じく、段階ごとに雛形の範囲と部品の版を広げる
-- TI18: 変数が無い雛形自身と段階 9 の前の製品では、2 つの step が skipped になり、plan と apply は変わらない。モジュールが変数を宣言していなければ Terraform は `TF_VAR_` を読まないため、`TF_VAR_` は条件なしで渡す。GitHub の変数は自動では伏せられず、伏せる step の見出し（`env:`）に値が 1 回出る（実行のログは step の見出しに `env:` の値を出す）。後の step の見出しと plan の全文では伏せられる。見出しにも出さないにはアカウント ID を secret に置く要があり、core の L337（変数）と違うため、所有者の判断を待つ
+- TI18: 変数が無い雛形自身と段階 9 の前の製品では、2 つの step が skipped になり、plan と apply は変わらない。モジュールが変数を宣言していなければ Terraform は `TF_VAR_` を読まないため、`TF_VAR_` は条件なしで渡す。アカウント ID を secret で渡すのは、GitHub の変数は実行のログで自動では伏せられず、step の見出し（`env:`）に値が出るため。secret は実行のログで自動で伏せられる。エラーの文には値を出さない
 - TI19: 段階 9 の前の環境では出力が無く、部品 `terraform-output` は無い出力で失敗するため、コードの宣言を見て読む出力を決める。部品 `build-node` は値が空の行を拒むため、値が無ければ行ごと渡さない（fe から見ると値が無いのと同じ）。アカウント ID は、ブラウザエージェントの初期化に要らず（`@newrelic/browser-agent` の必須の値は `applicationID` と `licenseKey`）、公開の配信物に入るため出力にしない
 - TI20: 構成規約がパラメータ名を決めると、所有者が実装の前にパラメータを置ける。ライセンスキーはアカウントごとの値で、User キーの例（`/newrelic/user-api-key`）と同じ接頭辞にする。`EnvironmentFile=` は systemd（root）が読むため、ユニットの実行のユーザーに読む権限が要らない
 - TI21: README の「core への追従」の 3 は `bootstrap/` を名指しで写すため、製品のファイルは追従で消えない。plan 用のロールの `ReadOnlyAccess` で SecureString を復号して読めるかは、最初の監視の実装の PR の plan で確かめる（core の L337）
