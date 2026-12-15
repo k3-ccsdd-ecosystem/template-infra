@@ -30,6 +30,11 @@
 - provider の `default_tags` に、タグ `Project`（製品名）、`Environment`（環境の名前）、`ManagedBy = "terraform"`、`Stack = "envs/<環境>"` を付ける
 - 環境の値はコードに書く（`locals` か、モジュールの引数）
 
+### AWS に送る文字列
+
+- AWS に送るリソースの引数の文字列（`description`、`name`、タグの値など）は ASCII で書く。変数の `description` とコメントは対象外で、日本語で書いてよい
+- AWS の API は一部の引数で ASCII 以外の文字を拒む（例: EC2 のセキュリティグループとルールの `description` は `InvalidParameterValue`）。validate、tflint、plan では見つからず、apply で失敗する。CI では検査しないため、実装とレビューで守る（core の L325）
+
 ### デプロイの workflow が読む出力
 
 `envs/<環境>/` は、次の名前の `output` を持つ（デプロイの型が FE を S3 と CloudFront、BE を EC2 に置く型のとき）。
@@ -64,7 +69,7 @@ IaC コードを変えたら、リポジトリのルートで次を合格させ�
 |---|---|
 | `terraform fmt -check -recursive envs modules` | 整形 |
 | `terraform -chdir=envs/<環境> init -backend=false` → `terraform -chdir=envs/<環境> validate` | 構文と参照 |
-| `tflint --init --config="$PWD/.tflint.hcl"` → `tflint --chdir=envs/<環境> --config="$PWD/.tflint.hcl"` | tflint の規則 |
+| `tflint --init` → 環境ごとに `tflint --chdir=envs/<環境> --config=../../.tflint.hcl --call-module-type=local` → モジュールごとに `tflint --chdir=modules/<モジュール> --config=../../.tflint.hcl` | tflint の規則（CI の `terraform-check` と同じ単位。core の L324） |
 | `terraform -chdir=envs/<環境> plan`（所有者の認証情報で、backend を初期化した後） | 変更の内容 |
 
 - `terraform apply` と `terraform destroy` は Claude が実行しない。apply は main へのマージの後に、environment の承認の後の workflow `apply` が行う
