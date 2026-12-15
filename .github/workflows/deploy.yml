@@ -33,7 +33,7 @@ jobs:
         with:
           persist-credentials: false
       - name: 環境の名前を確かめ、IaC を静的に検査する
-        uses: k3-ccsdd-ecosystem/actions/terraform-check@04b2ed6860ee838e76f77adb19841bb16edffdc5
+        uses: k3-ccsdd-ecosystem/actions/terraform-check@4dd3acd2d867054ea0326bde4328598c239c8432
         with:
           expect-environment: ${{ inputs.environment }}
           github-token: ${{ github.token }}
@@ -45,25 +45,50 @@ jobs:
     permissions:
       contents: read
       id-token: write
+    # ブラウザエージェントの値（core の L336）は、envs/<環境>/ が出力を宣言していないとき（段階 9 の前）は空になり、build-fe は渡さない
     outputs:
       api-url: ${{ fromJSON(steps.read.outputs.values).be_url }}
+      browser-application-id: ${{ fromJSON(steps.read.outputs.values).browser_application_id }}
+      browser-license-key: ${{ fromJSON(steps.read.outputs.values).browser_license_key }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: 読む出力を決める（ブラウザエージェントの値は、envs/<環境>/ が出力を宣言しているときだけ）
+        id: names
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+        run: |
+          if [[ ! "$ENVIRONMENT" =~ ^[a-z0-9][a-z0-9_-]*$ ]]; then
+            echo "::error::環境の名前は小文字・数字・_・-"
+            exit 1
+          fi
+          names="be_url"
+          browser=0
+          for n in browser_application_id browser_license_key; do
+            if grep -qsE "^[[:space:]]*output[[:space:]]+\"?$n\"?[[:space:]]*\{" envs/"$ENVIRONMENT"/*.tf; then
+              names="$names $n"
+              browser=$((browser + 1))
+            fi
+          done
+          if [ "$browser" -eq 1 ]; then
+            echo "::error::envs/$ENVIRONMENT/ の出力 browser_application_id と browser_license_key は、両方を宣言するか、どちらも宣言しない（構成規約の「デプロイの workflow が読む出力」）"
+            exit 1
+          fi
+          echo "names=$names" >> "$GITHUB_OUTPUT"
       - name: plan 用のロール（読み取り専用）を OIDC で引き受ける。IaC の出力を読むだけ
         uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
         with:
           role-to-assume: ${{ secrets.AWS_PLAN_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
           mask-aws-account-id: true
-      - name: fe のビルドに渡す BE の URL を読む
+      - name: fe のビルドに渡す BE の URL とブラウザエージェントの値を読む
         id: read
-        uses: k3-ccsdd-ecosystem/actions/terraform-output@04b2ed6860ee838e76f77adb19841bb16edffdc5
+        uses: k3-ccsdd-ecosystem/actions/terraform-output@4dd3acd2d867054ea0326bde4328598c239c8432
         with:
           environment: ${{ inputs.environment }}
           state-bucket: ${{ secrets.TF_STATE_BUCKET }}
-          names: be_url
+          names: ${{ steps.names.outputs.names }}
 
   build-fe:
     name: build-fe
@@ -79,12 +104,16 @@ jobs:
           persist-credentials: false
       - name: fe（入力 6-3）をビルドし、artifact に上げる
         id: build
-        uses: k3-ccsdd-ecosystem/actions/build-node@04b2ed6860ee838e76f77adb19841bb16edffdc5
+        uses: k3-ccsdd-ecosystem/actions/build-node@4dd3acd2d867054ea0326bde4328598c239c8432
         with:
           input-id: "6-3"
           name: fe
           package: build-output
-          build-env: VITE_API_BASE_URL=${{ needs.read-outputs.outputs.api-url }}
+          # 値が空の行は build-node が読み飛ばす（値の無い環境変数は渡さない）
+          build-env: |
+            VITE_API_BASE_URL=${{ needs.read-outputs.outputs.api-url }}
+            ${{ needs.read-outputs.outputs.browser-application-id != '' && format('VITE_NEW_RELIC_APPLICATION_ID={0}', needs.read-outputs.outputs.browser-application-id) || '' }}
+            ${{ needs.read-outputs.outputs.browser-license-key != '' && format('VITE_NEW_RELIC_LICENSE_KEY={0}', needs.read-outputs.outputs.browser-license-key) || '' }}
 
   build-be:
     name: build-be
@@ -100,7 +129,7 @@ jobs:
           persist-credentials: false
       - name: be（入力 5-7）をビルドし、artifact に上げる
         id: build
-        uses: k3-ccsdd-ecosystem/actions/build-node@04b2ed6860ee838e76f77adb19841bb16edffdc5
+        uses: k3-ccsdd-ecosystem/actions/build-node@4dd3acd2d867054ea0326bde4328598c239c8432
         with:
           input-id: "5-7"
           name: be
@@ -125,7 +154,7 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
           mask-aws-account-id: true
       - name: fe の artifact を S3 と CloudFront に配る
-        uses: k3-ccsdd-ecosystem/actions/deploy-static-s3@04b2ed6860ee838e76f77adb19841bb16edffdc5
+        uses: k3-ccsdd-ecosystem/actions/deploy-static-s3@4dd3acd2d867054ea0326bde4328598c239c8432
         with:
           environment: ${{ inputs.environment }}
           state-bucket: ${{ secrets.TF_STATE_BUCKET }}
@@ -150,7 +179,7 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
           mask-aws-account-id: true
       - name: be の artifact を Run Command で EC2 に配る
-        uses: k3-ccsdd-ecosystem/actions/deploy-ec2-ssm@04b2ed6860ee838e76f77adb19841bb16edffdc5
+        uses: k3-ccsdd-ecosystem/actions/deploy-ec2-ssm@4dd3acd2d867054ea0326bde4328598c239c8432
         with:
           environment: ${{ inputs.environment }}
           state-bucket: ${{ secrets.TF_STATE_BUCKET }}
@@ -174,7 +203,7 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
           mask-aws-account-id: true
       - name: 8-2 の「疎通の確認」の表の行ごとに確かめる
-        uses: k3-ccsdd-ecosystem/actions/smoke@04b2ed6860ee838e76f77adb19841bb16edffdc5
+        uses: k3-ccsdd-ecosystem/actions/smoke@4dd3acd2d867054ea0326bde4328598c239c8432
         with:
           environment: ${{ inputs.environment }}
           state-bucket: ${{ secrets.TF_STATE_BUCKET }}

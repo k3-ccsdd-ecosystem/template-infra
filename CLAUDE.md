@@ -1,6 +1,6 @@
 # 構成規約（infra）
 
-この infra リポジトリの成果物と IaC コードの置き場と書き方、雛形と core が持つファイル。段階 7 と段階 8 の skill は、この規約の置き場に書く。
+この infra リポジトリの成果物と IaC コードの置き場と書き方、雛形と core が持つファイル。段階 7〜9 の skill は、この規約の置き場に書く。
 
 ## 1. 層とディレクトリ
 
@@ -8,13 +8,17 @@
 |---|---|
 | `docs/07-nfr/` | 段階 7 の成果物（入力記録 `inputs.md`、非機能要件書 `requirements.md`） |
 | `docs/08-infra/` | 段階 8 の成果物（`architecture.md`、`environments.md`、`requests.md`、`pipeline.md`、`deploy.md`、`operation.md`） |
+| `docs/09-observability/` | 段階 9 の成果物（`operations.md`、`sli.md`、`alerts.md`、`requests.md`、`runbook.md`、`alert-tests.md`） |
 | `gates/` | 判定記録（`gate-<n>.md`）と機械チェックの結果 |
 | `envs/<環境>/` | 環境ごとの Terraform のルートモジュール（backend、provider、版の制約、`.terraform.lock.hcl`、モジュールの呼び出し、出力） |
 | `modules/<モジュール>/` | 一緒に作り一緒に変えるリソースのまとまり（8-1 のリソース一覧の「モジュール」） |
+| `observability/<モジュール>/` | 監視の SaaS（New Relic）のリソースのまとまり（9-2 の SLI 定義と 9-3 のアラート一覧の「モジュール」） |
 | `bootstrap/` | AWS 側の最初の準備（state のバケット、plan 用と apply 用のロール、予算アラート）。所有者が手元で apply する独立した stack |
 
 - `<環境>` の名前は小文字・数字・`_`・`-` で、GitHub の environment の名前と同じにする（apply とデプロイの workflow が、環境の名前を environment に使う）
 - 8-6 の実装ループは `envs/` と `modules/` だけを変える。`bootstrap/` と `.github/workflows/` は変えない
+- 9-6 の実装ループは `observability/`、`envs/`、`modules/`（BE のホストの計装の分だけ）を変える。`bootstrap/` と `.github/workflows/` は変えない
+- `observability/<モジュール>/` は、`envs/<環境>/` から `module` で呼ぶ（別の root にせず、同じ state に入れる）。`modules/` の直下は 8-1 のリソース一覧と照合するため、監視のモジュールを `modules/` に置かない（core の L335）
 
 ## 2. Terraform の書き方
 
@@ -22,6 +26,7 @@
 
 - Terraform は 1.14 以上の 1 系（`required_version = ">= 1.14, < 2.0"`）。CI は 1.14.7 で検査する
 - AWS provider は 6 系（`version = ">= 6.0, < 7.0"`）。`.terraform.lock.hcl` はコミットする
+- New Relic provider（段階 9）は `newrelic/newrelic` の `version = ">= 3.102, < 4.0"`。`.terraform.lock.hcl` に AWS provider と同じプラットフォームの hash を入れてコミットする（`terraform -chdir=envs/<環境> providers lock -platform=linux_amd64 -platform=darwin_arm64 -platform=windows_amd64`）
 - tflint の規則は `.tflint.hcl`（AWS の規則のプラグインを版で固定）
 
 ### 環境（`envs/<環境>/`）
@@ -35,6 +40,29 @@
 - AWS に送るリソースの引数の文字列（`description`、`name`、タグの値など）は ASCII で書く。変数の `description` とコメントは対象外で、日本語で書いてよい
 - AWS の API は一部の引数で ASCII 以外の文字を拒む（例: EC2 のセキュリティグループとルールの `description` は `InvalidParameterValue`）。validate、tflint、plan では見つからず、apply で失敗する。CI では検査しないため、実装とレビューで守る（core の L325）
 
+### 監視（段階 9）
+
+- New Relic の provider のブロック（`envs/<環境>/`）に認証の値（アカウント ID、キー、リージョン）を書かない。plan と apply の job が、環境変数 `NEW_RELIC_API_KEY`・`NEW_RELIC_ACCOUNT_ID`・`NEW_RELIC_REGION` で渡す（README の「New Relic の準備」）
+- `observability/<モジュール>/` は `required_providers` に `newrelic = { source = "newrelic/newrelic" }` を書き、provider のブロックを持たない
+- リソースは、アラート条件が `newrelic_nrql_alert_condition`、通知が `newrelic_notification_destination`・`newrelic_notification_channel`・`newrelic_workflow`、ダッシュボードが `newrelic_one_dashboard`（D31）
+- 次の変数を `envs/<環境>/` で宣言し、監視のモジュールに渡す
+
+| 変数 | 型と既定値 | CI での渡し方 |
+|---|---|---|
+| `alert_email` | `string`、`sensitive = true`、既定値なし | secret `ALERT_EMAIL` → `TF_VAR_alert_email` |
+| `alert_test_thresholds` | `map(number)`（`ALT` の ID → しきい値）、既定値 `{}` | 変数 `ALERT_TEST_THRESHOLDS`（無ければ `{}`）→ `TF_VAR_alert_test_thresholds` |
+
+- `alert_email` は通知先のメールアドレス。`alert_test_thresholds` は発報試験でしきい値を一時的に変える値で、各アラート条件のしきい値を `lookup(var.alert_test_thresholds, "ALT-<n>", <アラート一覧のしきい値>)` にする（コードを変えずに試験する。core の L338）
+- 変数を宣言していないリポジトリ（段階 9 の前）では、Terraform は `TF_VAR_` の環境変数を読まず、plan は変わらない
+
+### BE のホストのライセンスキー（段階 9）
+
+- ライセンスキー（APM と Infrastructure エージェント用）は、所有者が SSM Parameter Store の SecureString `/newrelic/license-key` に置く。パラメータ名は BE のホストのモジュールのコード（`locals`）に書く
+- Terraform はパラメータを作らず、値を読むデータソース（`aws_ssm_parameter`）を使わない（state に値を入れない。core の L336）
+- BE のホストは、ユニット `app` の起動の前に root でパラメータを読み（インスタンスのロールで `aws ssm get-parameter --with-decryption`）、`/run` の下の root だけが読めるファイル（mode `0600`）に `NEW_RELIC_LICENSE_KEY=<値>` を書き、`app` の `EnvironmentFile=` で渡す。`/run` は再起動で消えるため、起動のたびに読み直す
+- インスタンスのロールに、そのパラメータの ARN だけに絞った `ssm:GetParameter` を足す
+- 起動の形（`--import newrelic/esm-loader.mjs`、`NEW_RELIC_APP_NAME`、ログの転送）と apply の順は、`.ccsdd/docs/reference/process/stages/stage-09.md` の「計装の分担」にある
+
 ### デプロイの workflow が読む出力
 
 `envs/<環境>/` は、次の名前の `output` を持つ（デプロイの型が FE を S3 と CloudFront、BE を EC2 に置く型のとき）。
@@ -47,8 +75,12 @@
 | `be_url` | BE の URL（`https://` で始める）。FE のビルドの `VITE_API_BASE_URL` にも使う | `read-outputs`（`build-fe` へ渡す）、`smoke` |
 | `be_instance_id` | BE の EC2 のインスタンスの ID | `deploy-be` |
 | `be_artifact_bucket_name` | BE の配布物を置く S3 バケット名 | `deploy-be` |
+| `browser_application_id` | ブラウザのアプリ（`newrelic_browser_application`）のアプリケーション ID（段階 9） | `read-outputs`（`build-fe` の `VITE_NEW_RELIC_APPLICATION_ID` へ） |
+| `browser_license_key` | ブラウザエージェントのライセンスキー（段階 9） | `read-outputs`（`build-fe` の `VITE_NEW_RELIC_LICENSE_KEY` へ） |
 
 - 8-2 の「疎通の確認」の表の「URL の出力」には、この表の URL の出力（`fe_url`、`be_url`）を書く
+- ブラウザの 2 つの出力は、両方を宣言するか、どちらも宣言しない。宣言しない環境（段階 9 の前）では、`build-fe` はこの 2 つの環境変数を渡さず、fe はブラウザエージェントを初期化しない（template-fe の構成規約）
+- ブラウザの値に New Relic のアカウント ID（`accountID`）と `trustKey` を含めない。ブラウザエージェントはこの 2 つが無くても初期化でき、無いと AJAX の分散トレーシングのヘッダーが付かないだけ。ブラウザの値は公開の配信物に入る（core の L336）
 - BE のインスタンスは、Systems Manager の管理対象（SSM Agent と `AmazonSSMManagedInstanceCore`）、AWS CLI、Node.js 24、`be_artifact_bucket_name` の読み取りの権限、systemd のユニット `app`（作業ディレクトリ `/opt/app/current`、起動 `node dist/server.js`、設定値 `PORT`・`CORS_ORIGIN`・`DATABASE_PATH`）を持つ。データベースのファイルは `/opt/app/releases/` の外に置く
 - デプロイは、配布物を `/opt/app/releases/<コミット>/` に展開し、`/opt/app/current` を向け替えて `app` を再起動する（actions の部品 `deploy-ec2-ssm`）
 - `be_url` は秘密でない値にする（アカウント ID を含めない）。job `read-outputs` が job の出力で `build-fe` へ渡し、伏せた値を含む出力は渡らない
@@ -60,6 +92,7 @@
 - 秘密の値を、変数の既定値、`locals`、出力に書かない。秘密の変数と出力には `sensitive = true` を付ける（plan の表示から伏せる。state には残る）
 - コミットしない値は、手元では `terraform.tfvars`、CI では secret から `TF_VAR_<名前>` で渡す。`*.tfvars`、`*.tfplan`、`.terraform/`、`backend.hcl` はコミットせず読まない
 - アカウント ID、バケット名、ロールの ARN を成果物とコードに書かない
+- New Relic のキーとアカウント ID、通知先のメールアドレスを成果物とコードに書かない（SSM のパラメータ名と、変数・secret の名前だけを書く）
 
 ## 3. コマンド
 
@@ -67,9 +100,9 @@ IaC コードを変えたら、リポジトリのルートで次を合格させ�
 
 | コマンド | 確かめること |
 |---|---|
-| `terraform fmt -check -recursive envs modules` | 整形 |
+| `terraform fmt -check -recursive envs modules observability` | 整形 |
 | `terraform -chdir=envs/<環境> init -backend=false` → `terraform -chdir=envs/<環境> validate` | 構文と参照 |
-| `tflint --init` → 環境ごとに `tflint --chdir=envs/<環境> --config=../../.tflint.hcl --call-module-type=local` → モジュールごとに `tflint --chdir=modules/<モジュール> --config=../../.tflint.hcl` | tflint の規則（CI の `terraform-check` と同じ単位。core の L324） |
+| `tflint --init` → 環境ごとに `tflint --chdir=envs/<環境> --config=../../.tflint.hcl --call-module-type=local` → モジュールごとに `tflint --chdir=modules/<モジュール> --config=../../.tflint.hcl`（監視のモジュールは `--chdir=observability/<モジュール>`） | tflint の規則（CI の `terraform-check` と同じ単位。core の L324） |
 | `terraform -chdir=envs/<環境> plan`（所有者の認証情報で、backend を初期化した後） | 変更の内容 |
 
 - `terraform apply` と `terraform destroy` は Claude が実行しない。apply は main へのマージの後に、environment の承認の後の workflow `apply` が行う

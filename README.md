@@ -1,6 +1,6 @@
 # template-infra
 
-CCSDD エコシステム（Claude Code を前提にしたスペック駆動開発）の infra リポジトリの雛形。GitHub のテンプレートとして製品の infra リポジトリ（例: `todo-infra`）を作り、段階 7（非機能要件）と段階 8（インフラ設計・構築）を `claude -p` と対話で進める。[core](https://github.com/k3-ccsdd-ecosystem/core) の配布物（`.ccsdd/`、`.claude/`、`core.lock`）、構成規約（`CLAUDE.md`）、成果物ディレクトリ、Terraform の置き場（`envs/`、`modules/`）、AWS 側の最初の準備（`bootstrap/`）、CI と plan / apply・デプロイの workflow、ruleset の定義を持つ。
+CCSDD エコシステム（Claude Code を前提にしたスペック駆動開発）の infra リポジトリの雛形。GitHub のテンプレートとして製品の infra リポジトリ（例: `todo-infra`）を作り、段階 7（非機能要件）、段階 8（インフラ設計・構築）、段階 9（可観測性導入）を `claude -p` と対話で進める。[core](https://github.com/k3-ccsdd-ecosystem/core) の配布物（`.ccsdd/`、`.claude/`、`core.lock`）、構成規約（`CLAUDE.md`）、成果物ディレクトリ、Terraform の置き場（`envs/`、`modules/`、`observability/`）、AWS 側の最初の準備（`bootstrap/`）、CI と plan / apply・デプロイの workflow、ruleset の定義を持つ。
 
 製品リポジトリでは、この README を、製品の説明とこの README の手順へのリンクだけを持つ製品の README に書き換え、`docs/decisions-local.md` を消す（「製品リポジトリの作り方」の 5）。
 
@@ -10,8 +10,9 @@ CCSDD エコシステム（Claude Code を前提にしたスペック駆動開�
 2. ディレクトリとファイル
 3. CI と ruleset
 4. AWS と GitHub の連携の準備
-5. core への追従
-6. ライセンス
+5. New Relic の準備
+6. core への追従
+7. ライセンス
 
 段階の進め方と判定は `.ccsdd/docs/` にある（段階ごとの手順は [`how-to/stages/`](./.ccsdd/docs/how-to/stages/)、段階に共通の操作は [`how-to/common.md`](./.ccsdd/docs/how-to/common.md)、段階ごとの小項目と書く範囲は [`reference/process/stages/`](./.ccsdd/docs/reference/process/stages/)、判定の流れと完了条件は [`reference/process/gates.md`](./.ccsdd/docs/reference/process/gates.md)、gate-checker の使い方は [`reference/tools/gate-checker.md`](./.ccsdd/docs/reference/tools/gate-checker.md)、ID は [`reference/process/ids.md`](./.ccsdd/docs/reference/process/ids.md)）。成果物の置き場は [CLAUDE.md](./CLAUDE.md)（構成規約）。雛形で置いた暫定の決定は [docs/decisions-local.md](./docs/decisions-local.md)（TI 系）。
 
@@ -134,8 +135,10 @@ CCSDD エコシステム（Claude Code を前提にしたスペック駆動開�
 |---|---|---|
 | `docs/07-nfr/` | 段階 7 の成果物 | skill が作る |
 | `docs/08-infra/` | 段階 8 の成果物 | skill が作る |
+| `docs/09-observability/` | 段階 9 の成果物 | skill が作る |
 | `gates/` | 判定記録と機械チェックの結果 | skill と判定者 |
-| `envs/`、`modules/` | 環境ごとの Terraform と、モジュール | 8-6 の実装ループが作る |
+| `envs/`、`modules/` | 環境ごとの Terraform と、モジュール | 8-6 の実装ループが作る（9-6 が監視の呼び出しと BE のホストの計装を足す） |
+| `observability/` | 監視の SaaS（New Relic）の Terraform のモジュール | 9-6 の実装ループが作る |
 | `bootstrap/` | AWS 側の最初の準備の Terraform（独立した stack） | 雛形に合わせる。所有者が手元で apply する（「AWS と GitHub の連携の準備」） |
 | `.tflint.hcl` | tflint の設定（AWS の規則のプラグインの版） | 雛形に合わせる |
 | `.ccsdd/` | core の配布物、実行記録（`runs/`）、入力の取り出し先（`inputs/`） | 手で変えない |
@@ -193,13 +196,14 @@ PR の種類（[`reference/process/gates.md`](./.ccsdd/docs/reference/process/ga
 - 判定の PR（`stage-<n>` → main）は、判定者が判定記録の「人の判定」を書くまで `gate-check` が不合格になる。書いて CI が合格したら、判定者がマージコミットでマージする（GitHub の「Create a merge commit」）。squash と rebase では、判定記録の「対象」のコミットが main の履歴に残らず、以後の `gate-check` が不合格になる（core の L191）
 - `iac-check`: `envs/` の下に環境（`*.tf` を持つディレクトリ）があるとき、`terraform fmt -check`、環境ごとの `terraform init -backend=false` と `terraform validate`、環境とモジュールごとの tflint（`.tflint.hcl`）を行う。環境が無ければ（雛形の状態）検査せずに合格する
 - `plan`: 同じリポジトリのブランチからの PR だけで動き、フォークからの PR では skipped になる（`pull_request_target` は使わない）。secret `AWS_PLAN_ROLE_ARN` のロールを OIDC で引き受け、secret `TF_STATE_BUCKET` の state で環境ごとに plan する。plan の全文は実行のログに、要約（追加・変更・削除の件数とアドレス）は実行の要約と PR のコメントに出る。環境が無ければ、認証もせずに合格する
-- `apply`（workflow `apply`）: `envs/` か `modules/` を変えた main への push と手動の起動で動く。job `plan` が環境ごとの plan を出し、job `apply` が environment（環境の名前）の承認で止まる。承認の後に、environment の secret `AWS_APPLY_ROLE_ARN` のロールで、同じ環境の plan のファイルを作って apply する。承認の後に plan し直すため、承認した plan と適用する内容は、その間の AWS 側の変更でずれうる（apply は同時に実行しない。ずれは job `apply` の Summary で確かめる）
+- `plan` と `apply` の New Relic の値（段階 9）: リポジトリの変数 `NEW_RELIC_API_KEY_PARAMETER` があるときだけ、ロールを引き受けた後に、変数 `NEW_RELIC_ACCOUNT_ID` を実行のログで伏せて `NEW_RELIC_ACCOUNT_ID`・`NEW_RELIC_REGION` を環境変数に入れ、actions の部品 `ssm-parameter-env` でそのパラメータ（User キー）を読んで伏せ、`NEW_RELIC_API_KEY` に入れる。変数が無ければ（雛形自身と段階 9 の前の製品）、この 2 つの step は skipped になり、plan と apply は段階 9 の前と同じに動く。secret `ALERT_EMAIL` と変数 `ALERT_TEST_THRESHOLDS`（無ければ `{}`）は、いつも `TF_VAR_alert_email`・`TF_VAR_alert_test_thresholds` で渡す（変数を宣言していなければ Terraform は読まない）。設定は「New Relic の準備」
+- `apply`（workflow `apply`）: `envs/`、`modules/`、`observability/` を変えた main への push と手動の起動で動く。job `plan` が環境ごとの plan を出し、job `apply` が environment（環境の名前）の承認で止まる。承認の後に、environment の secret `AWS_APPLY_ROLE_ARN` のロールで、同じ環境の plan のファイルを作って apply する。承認の後に plan し直すため、承認した plan と適用する内容は、その間の AWS 側の変更でずれうる（apply は同時に実行しない。ずれは job `apply` の Summary で確かめる）
 - workflow `deploy`: 所有者が `gh workflow run deploy.yml --ref main -f environment=<環境>` で起動する。job は次の順で動く
 
   | job | 権限 | environment | AWS の認証 | 実行するコード |
   |---|---|---|---|---|
   | `check` | `contents: read` | なし | なし | Terraform と tflint（環境の名前と `envs/<環境>/` を確かめる） |
-  | `read-outputs` | `contents: read`、`id-token: write` | なし | plan 用のロール | Terraform（出力 `be_url` を読む） |
+  | `read-outputs` | `contents: read`、`id-token: write` | なし | plan 用のロール | Terraform（出力 `be_url` と、`envs/<環境>/` が宣言していれば `browser_application_id`・`browser_license_key` を読む） |
   | `build-fe`、`build-be` | `contents: read` | なし | なし | 製品の fe と be（`npm ci`、`npm run build`）。`docs/07-nfr/inputs.md` の 6-3 と 5-7 のコミット |
   | `deploy-fe`、`deploy-be` | `contents: read`、`id-token: write` | `<環境>`（承認で止まる） | apply 用のロール | Terraform と AWS CLI だけ（artifact を配る） |
   | `smoke` | `contents: read`、`id-token: write` | なし | plan 用のロール | Terraform と curl（`docs/08-infra/environments.md` の「疎通の確認」の表） |
@@ -208,6 +212,7 @@ PR の種類（[`reference/process/gates.md`](./.ccsdd/docs/reference/process/ga
   - `check` は、environment を参照する job より前に、手入力の環境の名前を確かめる（存在しない名前の environment を参照すると、GitHub は保護の無い environment を作る）
   - ロールバックは、前に成功した実行を Re-run all jobs で再実行する。元の実行のコミットの入力記録を読み直し、ビルドからやり直すため、artifact の保持期限を過ぎていても動く。Re-run failed jobs は使わない（成功したビルドの job が再実行されず、期限切れの artifact を取り出せない）
   - 配る先の出力の名前は `CLAUDE.md` の「デプロイの workflow が読む出力」
+  - `build-fe` は、BE の URL を `VITE_API_BASE_URL`、ブラウザエージェントの値（段階 9）を `VITE_NEW_RELIC_APPLICATION_ID`・`VITE_NEW_RELIC_LICENSE_KEY` でビルドに渡す。ブラウザの出力を宣言していない環境（段階 9 の前）では、ブラウザの 2 つを渡さない
 - ruleset `main` の必須チェックは、PR で動く job のすべて（`core-lock`、`gate-check`、`stage-issues`、`pr-body`、`iac-check`、`plan`）。条件に当たらずに動かなかった job（skipped）は、GitHub が合格として扱う。承認の件数は 0（TI4）
 - `stage-<n>` と `issue-<n>` はマージ後に GitHub の自動削除（`delete_branch_on_merge`）で消える。ruleset `stage` は削除を禁止しない
 
@@ -368,7 +373,120 @@ PR の種類（[`reference/process/gates.md`](./.ccsdd/docs/reference/process/ga
 - 2: `TF_STATE_BUCKET` は plan・apply・デプロイ・疎通のすべての job が使うため、リポジトリに置く
 - 環境の backend の書き方は `terraform output -raw workload_backend_config_example` で見られる（state の key は `<github_repo>/<環境>/terraform.tfstate`）。8-6 の最初の実装の PR の plan で、OIDC と state の接続を確かめる
 
-## 5. core への追従
+## 5. New Relic の準備
+
+段階 9 で、所有者が手元で行う（[`.ccsdd/docs/how-to/stages/stage-09.md`](./.ccsdd/docs/how-to/stages/stage-09.md) の「New Relic の準備」）。キーは SSM Parameter Store に置き、GitHub の secret に置かない。値を Claude に渡さない。Claude はパラメータ、GitHub の変数と secret の設定、BE の停止と再開を行わない。
+
+置く値:
+
+| 名前 | 種類 | 置き場 | 値 |
+|---|---|---|---|
+| `/newrelic/user-api-key`（名前は例） | SSM の SecureString | AWS（変数 `AWS_REGION` のリージョン。東京） | New Relic の User キー（Terraform の provider が使う） |
+| `/newrelic/license-key` | SSM の SecureString | 同上 | New Relic のライセンスキー（BE のホストのエージェントが使う。名前は `CLAUDE.md` の「BE のホストのライセンスキー」） |
+| `NEW_RELIC_API_KEY_PARAMETER` | 変数 | リポジトリ | User キーのパラメータ名 |
+| `NEW_RELIC_ACCOUNT_ID` | 変数 | リポジトリ | New Relic のアカウント ID（数字） |
+| `NEW_RELIC_REGION` | 変数 | リポジトリ | New Relic のリージョン（`US` か `EU`） |
+| `ALERT_EMAIL` | secret | リポジトリ | 通知先のメールアドレス |
+| `ALERT_TEST_THRESHOLDS` | 変数 | リポジトリ | 発報試験のときだけ置く（段階 9 の手順の「発報試験」） |
+
+- 2 つのパラメータは、製品によらず所有者が使う。Terraform で管理せず、環境の破棄でも消さない（core の L337）
+- 変数 `NEW_RELIC_API_KEY_PARAMETER` を入れた後の plan と apply は、`NEW_RELIC_ACCOUNT_ID` と `NEW_RELIC_REGION` が無いと失敗する（「CI と ruleset」の `plan` と `apply` の New Relic の値）
+
+### 5-1. アカウントとキー
+
+1. New Relic のアカウントを用意し、アカウント ID とリージョン（US か EU）を控える
+2. New Relic の API キーの画面で User キーを作り、ライセンスキー（License key）を確かめる。どちらも画面から写すだけにし、ファイルとチャットに残さない
+
+### 5-2. SSM のパラメータ
+
+AWS のコンソールか aws CLI で、2 つのパラメータを SecureString（標準、AWS 管理の鍵 `alias/aws/ssm`）で作る。
+
+- コンソール: Systems Manager の Parameter Store で「パラメータの作成」を選び、名前、利用枠「標準」、タイプ「SecureString」、KMS キーのソース「現在のアカウント」と KMS キー ID `alias/aws/ssm` を選び、値を貼り付ける
+- aws CLI（Git Bash）: 値を入力の伏せた `read` で受け、端末の履歴に残さない。`--key-id` を省くと AWS 管理の鍵を使う:
+
+  ```bash
+  read -rs NR_VALUE   # User キーを貼り付けて Enter（画面に出ない）
+  aws ssm put-parameter --name /newrelic/user-api-key --type SecureString --value "$NR_VALUE" --query Version --output text   # 1 が出る
+  read -rs NR_VALUE   # ライセンスキーを貼り付けて Enter
+  aws ssm put-parameter --name /newrelic/license-key --type SecureString --value "$NR_VALUE" --query Version --output text   # 1 が出る
+  unset NR_VALUE
+  aws ssm describe-parameters --parameter-filters "Key=Name,Values=/newrelic/user-api-key,/newrelic/license-key" --query "Parameters[].[Name,Type]" --output text   # 2 行とも SecureString が出る
+  ```
+
+- 値を直すときは、`put-parameter` に `--overwrite` を足す
+
+### 5-3. GitHub の変数と secret
+
+`<組織>/<製品>-infra` を置き換えて実行する。アカウント ID とメールアドレスは、伏せた `read` で受けて渡す（Git Bash）:
+
+```bash
+REPO=<組織>/<製品>-infra
+gh variable set NEW_RELIC_API_KEY_PARAMETER --repo "$REPO" --body /newrelic/user-api-key
+gh variable set NEW_RELIC_REGION --repo "$REPO" --body US   # EU のアカウントなら EU
+read -rs NR_VALUE   # アカウント ID を入力して Enter
+gh variable set NEW_RELIC_ACCOUNT_ID --repo "$REPO" --body "$NR_VALUE"
+read -rs NR_VALUE   # 通知先のメールアドレスを入力して Enter
+gh secret set ALERT_EMAIL --repo "$REPO" --body "$NR_VALUE"
+unset NR_VALUE
+gh variable list --repo "$REPO"   # NEW_RELIC_API_KEY_PARAMETER、NEW_RELIC_ACCOUNT_ID、NEW_RELIC_REGION が出る
+gh secret list --repo "$REPO"     # ALERT_EMAIL が出る
+```
+
+- 最初の監視の実装の PR の CI の job `plan` で、plan 用のロールがパラメータを読めることと、New Relic の認証が通ることを確かめる
+
+### 5-4. plan 用のロールがパラメータを読めないとき
+
+job `plan` の step「New Relic の User キーを SSM Parameter Store から読み…」が「読む権限が無い（権限の問題）」で失敗したら、`bootstrap/` の plan 用のロールに、そのパラメータだけを読む権限を足す。雛形のファイルを直さず、新しいファイル `bootstrap/newrelic.tf` に書く（「core への追従」の 3 は雛形のファイルを名指しで写すため、このファイルは残る）:
+
+```hcl
+# plan 用のロールが New Relic の User キーのパラメータを読む（README の「New Relic の準備」の 5-4）
+resource "aws_iam_role_policy" "plan_newrelic_parameter" {
+  name = "read-newrelic-user-api-key"
+  role = aws_iam_role.plan.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = "ssm:GetParameter"
+      Resource = "arn:${local.partition}:ssm:${var.region}:${local.account_id}:parameter/newrelic/user-api-key"
+    }]
+  })
+}
+```
+
+1. `Resource` の末尾を、変数 `NEW_RELIC_API_KEY_PARAMETER` のパラメータ名（先頭の `/` を除く）にする
+2. `bootstrap/` で `terraform plan`（`Plan: 1 to add, 0 to change, 0 to destroy.` が出る）を確かめてから `terraform apply` する
+3. PR の job `plan` を再実行する（`gh run rerun <実行の ID> --failed`）
+
+- パラメータの鍵が AWS 管理の鍵（`alias/aws/ssm`）でなければ、`Action` に、その鍵の ARN に絞った `kms:Decrypt` の文を足す
+- `bootstrap/newrelic.tf` はアカウント ID を含まないため、コミットしてよい
+
+### 5-5. BE の停止と再開
+
+発報試験の「BE の停止」（段階 9 の手順の「発報試験」）で、Systems Manager の Run Command でユニット `app` を止め、通知を受けた後に Runbook の初動で再開する（Git Bash）:
+
+```bash
+INSTANCE=$(aws ec2 describe-instances --filters "Name=tag:Project,Values=<製品>" "Name=tag:Environment,Values=<環境>" "Name=instance-state-name,Values=running" --query "Reservations[].Instances[].InstanceId" --output text)
+CMD=$(aws ssm send-command --instance-ids "$INSTANCE" --document-name AWS-RunShellScript --parameters 'commands=["systemctl stop app"]' --query Command.CommandId --output text)
+aws ssm get-command-invocation --command-id "$CMD" --instance-id "$INSTANCE" --query Status --output text   # Success が出る（InProgress なら少し待って繰り返す）
+```
+
+- 再開は、2 行目の `systemctl stop app` を `systemctl start app` にして 2・3 行目を実行する。動いているかは `systemctl is-active app`（Run Command の出力に `active`）で確かめる
+- 1 行目は、構成規約の `default_tags`（`Project`、`Environment`）でインスタンスを探す。インスタンスの ID が 1 つだけ出ることを確かめる
+
+### 5-6. PoC の終わりに消す物と消さない物
+
+| 対象 | 扱い | 消し方 |
+|---|---|---|
+| Terraform が作った New Relic のリソース（アラート条件、通知、ダッシュボード、ブラウザのアプリなど） | 消す | 環境の破棄（`terraform destroy`）で消える |
+| GitHub の変数 `NEW_RELIC_API_KEY_PARAMETER`・`NEW_RELIC_ACCOUNT_ID`・`NEW_RELIC_REGION`・`ALERT_TEST_THRESHOLDS`、secret `ALERT_EMAIL` | 消す（リポジトリを残すとき） | `gh variable delete <名前> --repo <組織>/<製品>-infra`、`gh secret delete ALERT_EMAIL --repo <組織>/<製品>-infra` |
+| SSM のパラメータ（User キー、ライセンスキー） | 消さない | — |
+| New Relic のアカウントと User キー | 消さない | — |
+
+- 2 つのパラメータとキーは、製品によらず所有者が使う（core の L337）。キーを無効にするときは、New Relic の画面でキーを消し、パラメータも消す
+- 手元で `terraform destroy` するときは、New Relic の provider の認証を環境変数で渡す（`NEW_RELIC_API_KEY` は `aws ssm get-parameter --name <パラメータ名> --with-decryption --query Parameter.Value --output text` を直接代入し、画面に出さない。`NEW_RELIC_ACCOUNT_ID` と `NEW_RELIC_REGION` も入れる）
+
+## 6. core への追従
 
 core を更新したとき、または雛形の CI が呼ぶ actions の部品の版を上げたとき、作った製品リポジトリごとに行う。雛形を更新しても、既に作った製品リポジトリには届かない。手順と確かめ方は [`.ccsdd/docs/how-to/common.md`](./.ccsdd/docs/how-to/common.md) の「core への追従」、決まりは [`.ccsdd/docs/reference/process/common.md`](./.ccsdd/docs/reference/process/common.md) の「core への追従」にある。この節は、その手順の番号ごとに、infra で使うコマンドと写すファイルを示す。
 
@@ -391,7 +509,7 @@ core を更新したとき、または雛形の CI が呼ぶ actions の部品�
 
    ```bash
    git fetch https://github.com/k3-ccsdd-ecosystem/template-infra main
-   git restore --source=FETCH_HEAD --staged --worktree -- CLAUDE.md .gitignore .gitattributes .tflint.hcl .github/workflows .github/rulesets envs/.gitkeep modules/.gitkeep
+   git restore --source=FETCH_HEAD --staged --worktree -- CLAUDE.md .gitignore .gitattributes .tflint.hcl .github/workflows .github/rulesets envs/.gitkeep modules/.gitkeep observability/.gitkeep
    git restore --source=FETCH_HEAD --staged --worktree -- bootstrap/versions.tf bootstrap/variables.tf bootstrap/main.tf bootstrap/state.tf bootstrap/iam.tf bootstrap/budget.tf bootstrap/outputs.tf bootstrap/backend.tf.example bootstrap/terraform.tfvars.example bootstrap/.terraform.lock.hcl
    git status --short   # 雛形と違っていたファイルだけが出る
    ```
@@ -420,12 +538,12 @@ core を更新したとき、または雛形の CI が呼ぶ actions の部品�
    ```
 
 - `core-lock` は `core.lock` の版の sync-core で照合する。`.github/workflows/` は、core を雛形と同じ版以降に配り直してから写す
-- 3: `bootstrap/` はファイルを名指しで写す。ディレクトリごと写すと、製品で置いた `bootstrap/backend.tf` が消える（`git restore --source` は雛形に無いファイルを消す）。段階 7 の時点の雛形から作ったリポジトリも、この 3 で段階 8 の分（`bootstrap/`、`envs/`、`modules/`、`.tflint.hcl`、workflow の `apply.yml`・`deploy.yml`）を受け取る
+- 3: `bootstrap/` はファイルを名指しで写す。ディレクトリごと写すと、製品で置いた `bootstrap/backend.tf` が消える（`git restore --source` は雛形に無いファイルを消す）。段階 7 の時点の雛形から作ったリポジトリも、この 3 で段階 8 の分（`bootstrap/`、`envs/`、`modules/`、`.tflint.hcl`、workflow の `apply.yml`・`deploy.yml`）を受け取る。段階 9 の前の雛形から作ったリポジトリも、同じく段階 9 の分（`observability/`、構成規約、workflow の New Relic の値とブラウザの値）を受け取る。製品で置いた `bootstrap/newrelic.tf`（「New Relic の準備」の 5-4）は、名指しで写さないため残る
 - 3: `bootstrap/` を既に apply した後に写したら、`bootstrap/` で `terraform plan` を実行し、変更の内容を確かめてから apply する（所有者が行う）
 - 3: 写した `.github/rulesets/main.json` の必須チェックが変わったら、ruleset を適用し直す（ruleset の ID は `gh api repos/<組織>/<製品>-infra/rulesets --jq '.[] | select(.name == "main") | .id'`、適用は `gh api -X PUT repos/<組織>/<製品>-infra/rulesets/<ID> --input .github/rulesets/main.json`）
 - 製品の README は写さない。手順の写しを持つ製品は、追従の PR のマージの後に、README を「製品リポジトリの作り方」の 5 の形に直す PR を別に出す（追従の PR は配布物と雛形から写すファイルだけを変える）
 - 雛形（template-infra）自身も同じ手順で更新する。ただし 3（雛形から写す）と 5・6（how-to の 5〜9）は行わない。写す元が雛形自身で、雛形は段階の成果物と作業ブランチを持たないため
 
-## 6. ライセンス
+## 7. ライセンス
 
 この雛形の [LICENSE](./LICENSE)（MIT、`Copyright (c) 2026 k3-ccsdd-ecosystem`）は雛形のファイルに適用される。製品リポジトリは LICENSE を置かない（全権利保留。D26）。テンプレートから作ると LICENSE もコピーされるので、「製品リポジトリの作り方」の 5 で消す。
