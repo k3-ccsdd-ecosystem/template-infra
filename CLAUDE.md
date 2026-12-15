@@ -1,6 +1,6 @@
 # 構成規約（infra）
 
-この infra リポジトリの成果物と IaC コードの置き場と書き方、雛形と core が持つファイル。段階 7〜10 の skill は、この規約の置き場に書く。
+この infra リポジトリの成果物と IaC コードの置き場と書き方、雛形と core が持つファイル。段階 7〜11 の skill は、この規約の置き場に書く。
 
 ## 1. 層とディレクトリ
 
@@ -10,10 +10,13 @@
 | `docs/08-infra/` | 段階 8 の成果物（`architecture.md`、`environments.md`、`requests.md`、`pipeline.md`、`deploy.md`、`operation.md`） |
 | `docs/09-observability/` | 段階 9 の成果物（`operations.md`、`sli.md`、`alerts.md`、`requests.md`、`runbook.md`、`alert-tests.md`） |
 | `docs/10-system-test/` | 段階 10 の成果物（入力記録 `inputs.md`、`integration.md`、`load.md`、`integration-results.md`、`load-results.md`、`defects.md`）と試験のスクリプト（`integration.js`、`load/TST-<n>.js`） |
+| `docs/11-security-cost/` | 段階 11 の成果物（`threats.md`、`countermeasures.md`、`cost.md`、`decisions.md`、`requests.md`、`retest.md`、`evaluation.md`） |
+| `.trivyignore.yaml` | 脆弱性スキャンの除外（11-4。「脆弱性スキャンの除外（段階 11）」） |
 | `gates/` | 判定記録（`gate-<n>.md`）と機械チェックの結果 |
 | `envs/<環境>/` | 環境ごとの Terraform のルートモジュール（backend、provider、版の制約、`.terraform.lock.hcl`、モジュールの呼び出し、出力） |
 | `modules/<モジュール>/` | 一緒に作り一緒に変えるリソースのまとまり（8-1 のリソース一覧の「モジュール」） |
 | `observability/<モジュール>/` | 監視の SaaS（New Relic）のリソースのまとまり（9-2 の SLI 定義と 9-3 のアラート一覧の「モジュール」） |
+| `controls/<モジュール>/` | 段階 11 の新しいリソース（予算アラートと、段階 8 の構成に無い対策のリソース）のまとまり（11-2 の対策一覧と 11-3 の予算アラートの「置き場」） |
 | `bootstrap/` | AWS 側の最初の準備（state のバケット、plan 用と apply 用のロール、予算アラート）。所有者が手元で apply する独立した stack |
 
 - `<環境>` の名前は小文字・数字・`_`・`-` で、GitHub の environment の名前と同じにする（apply とデプロイの workflow が、環境の名前を environment に使う）
@@ -21,6 +24,8 @@
 - 9-6 の実装ループは `observability/`、`envs/`、`modules/`（BE のホストの計装の分だけ）を変える。`bootstrap/` と `.github/workflows/` は変えない
 - 10-2・10-3 は `docs/10-system-test/` だけを変える。試験は workflow `system-test` が行う（「k6 のスクリプトの決まり（段階 10）」）
 - `observability/<モジュール>/` は、`envs/<環境>/` から `module` で呼ぶ（別の root にせず、同じ state に入れる）。`modules/` の直下は 8-1 のリソース一覧と照合するため、監視のモジュールを `modules/` に置かない（core の L335）
+- 11-6 の実装ループは `controls/`、`envs/`、段階 8・9 のモジュール（`modules/`、`observability/`。既存のリソースの設定を変える対策の分だけ）を変える。`bootstrap/` と `.github/workflows/` は変えない。`.trivyignore.yaml` は 11-4 が書く
+- `controls/<モジュール>/` は、`envs/<環境>/` から `module` で呼ぶ（同じ root と同じ state）。`modules/` と `observability/` の直下は段階 8・9 の成果物と照合するため、段階 11 の新しいリソースを置かない（core の L363）。`controls/` が無くても CI、apply、脆弱性スキャンは動く（段階 11 の前の雛形から作ったリポジトリは、追従で `controls/.gitkeep` を写さず、11-6 が最初のモジュールを足すときに `controls/` ができる。README の「core への追従」）
 
 ## 2. Terraform の書き方
 
@@ -110,21 +115,31 @@
 - データ: 作るデータの名前にマーカー `ccsdd-test <RUN_ID>` を含め、作ったデータに対して相対で確かめ、終わりに作ったデータだけを消す。消す操作が契約（4-5）に無ければ残し、シナリオの「確かめること」（負荷試験は「負荷」）に書く
 - 手元で k6 を実行しない（配布する settings が拒否する）。検査は job `check` が行う
 
-## 4. コマンド
+## 4. 脆弱性スキャンの除外（段階 11）
+
+CI の job `security-scan`（actions の部品 `trivy-scan`）は、IaC（`envs/`、`modules/`、`observability/`、`controls/`）の設定と、7-2 の入力記録の fe と be の固定先の `package-lock.json` を検査する。判定記録 `gates/gate-11.md` が木にあれば、リポジトリのルートの `.trivyignore.yaml` に無い指摘で失敗する。決まりの正は `.ccsdd/docs/reference/process/stages/stage-11.md` の「脆弱性スキャン」、形の検査は actions の README の「除外（`.trivyignore.yaml`）の形」にある。
+
+- 種類は `misconfigurations` と `vulnerabilities` だけを使う
+- `id` は Trivy の短い形（`AWS-0095`。`AVD-` を付けない）か `CVE-<年>-<番号>`・`GHSA-…`
+- `statement` は `THR-<n>` で始め、判断（受容か見送り）と決めた人を書く。「: 」を含めるなら値の全体を引用符で囲む
+- `expired_at` は 11-4 の「次の見直し」の日を、引用符なしの `YYYY-MM-DD` で書く。期限を過ぎると CI が失敗する
+- `paths` はリポジトリのルートからのパス（例: `modules/network/main.tf`、lock ファイルは `fe/package-lock.json`・`be/package-lock.json`）
+
+## 5. コマンド
 
 IaC コードを変えたら、リポジトリのルートで次を合格させてからコミットする。plan のほかは認証情報が要らない。
 
 | コマンド | 確かめること |
 |---|---|
-| `terraform fmt -check -recursive envs modules observability` | 整形 |
+| `terraform fmt -check -recursive envs modules observability controls`（無いディレクトリは省く） | 整形 |
 | `terraform -chdir=envs/<環境> init -backend=false` → `terraform -chdir=envs/<環境> validate` | 構文と参照 |
-| `tflint --init` → 環境ごとに `tflint --chdir=envs/<環境> --config=../../.tflint.hcl --call-module-type=local` → モジュールごとに `tflint --chdir=modules/<モジュール> --config=../../.tflint.hcl`（監視のモジュールは `--chdir=observability/<モジュール>`） | tflint の規則（CI の `terraform-check` と同じ単位。core の L324） |
+| `tflint --init` → 環境ごとに `tflint --chdir=envs/<環境> --config=../../.tflint.hcl --call-module-type=local` → モジュールごとに `tflint --chdir=modules/<モジュール> --config=../../.tflint.hcl`（監視のモジュールは `--chdir=observability/<モジュール>`、段階 11 のモジュールは `--chdir=controls/<モジュール>`） | tflint の規則（CI の `terraform-check` と同じ単位。core の L324） |
 | `terraform -chdir=envs/<環境> plan`（所有者の認証情報で、backend を初期化した後） | 変更の内容 |
 
 - `terraform apply` と `terraform destroy` は Claude が実行しない。apply は main へのマージの後に、environment の承認の後の workflow `apply` が行う
 - 段階の起動は `.ccsdd/scripts/run-stage.sh`、機械チェックは `.ccsdd/gate-checker/dist/gate-check.mjs`（README の「製品リポジトリの作り方」）
 
-## 5. 雛形と core が持つファイル
+## 6. 雛形と core が持つファイル
 
 構成規約、`bootstrap/`、CI・ruleset の定義は雛形が持ち、AI 設定と工程の資材は core が配る。変更は雛形（template-infra）か core へ Issue で依頼する。
 
