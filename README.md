@@ -1,6 +1,6 @@
 # template-infra
 
-CCSDD エコシステム（Claude Code を前提にしたスペック駆動開発）の infra リポジトリの雛形。GitHub のテンプレートとして製品の infra リポジトリ（例: `todo-infra`）を作り、段階 7（非機能要件）、段階 8（インフラ設計・構築）、段階 9（可観測性導入）、段階 10（実環境試験）、段階 11（セキュリティ・コスト評価）を `claude -p` と対話で進める。[core](https://github.com/k3-ccsdd-ecosystem/core) の配布物（`.ccsdd/`、`.claude/`、`core.lock`）、構成規約（`CLAUDE.md`）、成果物ディレクトリ、Terraform の置き場（`envs/`、`modules/`、`observability/`、`controls/`）、AWS 側の最初の準備（`bootstrap/`）、CI（脆弱性スキャンを含む）と plan / apply・デプロイ・試験の workflow、ruleset の定義を持つ。
+CCSDD エコシステム（Claude Code を前提にしたスペック駆動開発）の infra リポジトリの雛形。GitHub のテンプレートとして製品の infra リポジトリ（例: `todo-infra`）を作り、段階 7（非機能要件）、段階 8（インフラ設計・構築）、段階 9（可観測性導入）、段階 10（実環境試験）、段階 11（セキュリティ・コスト評価）、段階 12（リリース）を `claude -p` と対話で進める。[core](https://github.com/k3-ccsdd-ecosystem/core) の配布物（`.ccsdd/`、`.claude/`、`core.lock`）、構成規約（`CLAUDE.md`）、成果物ディレクトリ、Terraform の置き場（`envs/`、`modules/`、`observability/`、`controls/`）、AWS 側の最初の準備（`bootstrap/`）、CI（脆弱性スキャンを含む）と plan / apply・デプロイ・試験の workflow、ruleset の定義を持つ。
 
 製品リポジトリでは、この README を、製品の説明とこの README の手順へのリンクだけを持つ製品の README に書き換え、`docs/decisions-local.md` を消す（「製品リポジトリの作り方」の 5）。
 
@@ -139,6 +139,7 @@ CCSDD エコシステム（Claude Code を前提にしたスペック駆動開�
 | `docs/10-system-test/` | 段階 10 の成果物と試験のスクリプト | skill が作る |
 | `docs/11-security-cost/` | 段階 11 の成果物 | skill が作る |
 | `.trivyignore.yaml` | 脆弱性スキャンの除外 | 11-4 の skill が作る |
+| `docs/12-release/` | 段階 12 の成果物（リリース計画とリリース記録） | skill が作る |
 | `gates/` | 判定記録と機械チェックの結果 | skill と判定者 |
 | `envs/`、`modules/` | 環境ごとの Terraform と、モジュール | 8-6 の実装ループが作る（9-6 が監視の呼び出しと BE のホストの計装を足す） |
 | `observability/` | 監視の SaaS（New Relic）の Terraform のモジュール | 9-6 の実装ループが作る |
@@ -209,7 +210,7 @@ PR の種類（[`reference/process/gates.md`](./.ccsdd/docs/reference/process/ga
 - `plan`: 同じリポジトリのブランチからの PR だけで動き、フォークからの PR では skipped になる（`pull_request_target` は使わない）。secret `AWS_PLAN_ROLE_ARN` のロールを OIDC で引き受け、secret `TF_STATE_BUCKET` の state で環境ごとに plan する。plan の全文は実行のログに、要約（追加・変更・削除の件数とアドレス）は実行の要約と PR のコメントに出る。環境が無ければ、認証もせずに合格する
 - `plan` と `apply` の New Relic の値（段階 9）: リポジトリの変数 `NEW_RELIC_API_KEY_PARAMETER` があるときだけ、ロールを引き受けた後に、secret `NEW_RELIC_ACCOUNT_ID`（アカウント ID）と変数 `NEW_RELIC_REGION` を確かめて `NEW_RELIC_ACCOUNT_ID`・`NEW_RELIC_REGION` を環境変数に入れ、actions の部品 `ssm-parameter-env` でそのパラメータ（User キー）を読んで伏せ、`NEW_RELIC_API_KEY` に入れる。変数が無ければ（雛形自身と段階 9 の前の製品）、この 2 つの step は skipped になり、plan と apply は段階 9 の前と同じに動く。secret `ALERT_EMAIL` と変数 `ALERT_TEST_THRESHOLDS`（無ければ `{}`）は、いつも `TF_VAR_alert_email`・`TF_VAR_alert_test_thresholds` で渡す（変数を宣言していなければ Terraform は読まない）。設定は「New Relic の準備」
 - `apply`（workflow `apply`）: `envs/`、`modules/`、`observability/`、`controls/` を変えた main への push と手動の起動で動く。環境（`envs/` の下の `*.tf`）が無ければ、job `environments` だけが動き、`plan` と `apply` は skipped になる（認証も承認待ちも無い）。job `plan` が環境ごとの plan を出し、job `apply` が environment（環境の名前）の承認で止まる。承認の後に、environment の secret `AWS_APPLY_ROLE_ARN` のロールで、同じ環境の plan のファイルを作って apply する。承認の後に plan し直すため、承認した plan と適用する内容は、その間の AWS 側の変更でずれうる（apply は同時に実行しない。ずれは job `apply` の Summary で確かめる）
-- workflow `deploy`: 所有者が `gh workflow run deploy.yml --ref main -f environment=<環境>` で起動する。job は次の順で動く
+- workflow `deploy`: 所有者が `gh workflow run deploy.yml --ref main -f environment=<環境>` で起動する。実行の名前は `deploy <環境>`（`run-name`）。job は次の順で動く
 
   | job | 権限 | environment | AWS の認証 | 実行するコード |
   |---|---|---|---|---|
@@ -224,6 +225,10 @@ PR の種類（[`reference/process/gates.md`](./.ccsdd/docs/reference/process/ga
   - ロールバックは、前に成功した実行を Re-run all jobs で再実行する。元の実行のコミットの入力記録を読み直し、ビルドからやり直すため、artifact の保持期限を過ぎていても動く。Re-run failed jobs は使わない（成功したビルドの job が再実行されず、期限切れの artifact を取り出せない）
   - 配る先の出力の名前は `CLAUDE.md` の「デプロイの workflow が読む出力」
   - `build-fe` は、BE の URL を `VITE_API_BASE_URL`、ブラウザエージェントの値（段階 9）を `VITE_NEW_RELIC_APPLICATION_ID`・`VITE_NEW_RELIC_LICENSE_KEY` でビルドに渡す。ブラウザの出力を宣言していない環境（段階 9 の前）では、ブラウザの 2 つを渡さない
+  - リリース（段階 12）: GATE-12 の判定の PR のマージの後に、所有者が 12-1 のリリース計画の「手順」のとおりに起動し、`deploy-fe` と `deploy-be` の承認待ちを build の job の結果を確かめてから承認する。12-3 の skill は、main の実行のうち実行の名前が `deploy <計画の範囲の環境>` のものを読んで記録する（`run-name` の無い workflow では実行の名前が `deploy` だけで、見つからない）。判定の PR のマージより前の実行はリリースとして読まない
+  - リリースのロールバック: 計画の「ロールバック」の「デプロイの再実行」の行の実行を、所有者が Re-run all jobs で再実行して承認する。再実行はその実行の日から 30 日まで。12-3 を起動し直すと、実施の履歴にロールバックの行が足される
+  - リリース記録の PR（`stage-12` → main。題 `docs: 12-3 リリース記録`）は、12-3 の skill が作る。判定の PR と同じ種類で、`gate-check` が段階 12 を検査する。所有者が CI の合格を確かめてマージコミットでマージし、計画の告知のとおりに利用者へ知らせる。最新の実施が合格でロールバックが「なし」の記録のマージでフローが完了する
+  - 手順は [`.ccsdd/docs/how-to/stages/stage-12.md`](./.ccsdd/docs/how-to/stages/stage-12.md) の「手順の表」「デプロイの起動と承認」「ロールバック」「不具合の取り込み」
 - workflow `system-test`（段階 10）: 所有者が起動し、job `approve` の承認待ちを実行の画面（Review deployments）で承認する。起動の前に 10-3 の「上限」を確かめ、承認の前に job `check` の成功と実行の入力（環境、試験の種類、シナリオ）を確かめる。手順は [`.ccsdd/docs/how-to/stages/stage-10.md`](./.ccsdd/docs/how-to/stages/stage-10.md) の「試験の起動と承認」:
 
   ```bash
@@ -246,7 +251,7 @@ PR の種類（[`reference/process/gates.md`](./.ccsdd/docs/reference/process/ga
   - 結果は `run` と `sli` のログに、接頭辞 `ccsdd-result ` の 1 行の JSON で出て、10-4・10-5 の skill が読む
   - 同じ環境の試験は同時に 1 つだけ動く。後から起動した実行は前の実行が終わるまで待機（Pending）する。待機は 1 つだけで、さらに後の実行を起動すると、待機中の実行は取り消される
   - `system-test.yml` と `docs/10-system-test/` は、workflow `apply` の push の対象（`envs/`、`modules/`、`observability/`、`controls/`）に当たらない
-- 段階 11 の成果物（`docs/11-security-cost/`）と `.trivyignore.yaml` も、workflow `apply` の push の対象に当たらない
+- 段階 11 の成果物（`docs/11-security-cost/`）と `.trivyignore.yaml`、段階 12 の成果物（`docs/12-release/`）と `deploy.yml` も、workflow `apply` の push の対象に当たらない
 - ruleset `main` の必須チェックは、PR で動く job のすべて（`core-lock`、`gate-check`、`stage-issues`、`pr-body`、`iac-check`、`security-scan`、`plan`）。条件に当たらずに動かなかった job（skipped）は、GitHub が合格として扱う。承認の件数は 0（TI4）。`security-scan` は判定の後の main で除外に無い指摘が出るとマージを止める（core の L370）
 - `stage-<n>` と `issue-<n>` はマージ後に GitHub の自動削除（`delete_branch_on_merge`）で消える。ruleset `stage` は削除を禁止しない
 
@@ -575,10 +580,11 @@ core を更新したとき、または雛形の CI が呼ぶ actions の部品�
    ```
 
 - `core-lock` は `core.lock` の版の sync-core で照合する。`.github/workflows/` は、core を雛形と同じ版以降に配り直してから写す
-- 3: `bootstrap/` はファイルを名指しで写す。ディレクトリごと写すと、製品で置いた `bootstrap/backend.tf` が消える（`git restore --source` は雛形に無いファイルを消す）。段階 7 の時点の雛形から作ったリポジトリも、この 3 で段階 8 の分（`bootstrap/`、`envs/`、`modules/`、`.tflint.hcl`、workflow の `apply.yml`・`deploy.yml`）を受け取る。段階 9 の前の雛形から作ったリポジトリも、同じく段階 9 の分（`observability/`、構成規約、workflow の New Relic の値とブラウザの値）を受け取る。段階 10 の前の雛形から作ったリポジトリも、同じく段階 10 の分（workflow の `system-test.yml`、構成規約の「k6 のスクリプトの決まり（段階 10）」）を受け取る。段階 11 の前の雛形から作ったリポジトリも、同じく段階 11 の分（workflow の `ci.yml` の `security-scan` と `apply.yml` の push の対象の `controls/`、ruleset `main` の必須チェックの `security-scan`、構成規約の `controls/` と「脆弱性スキャンの除外（段階 11）」、`.tflint.hcl` のコメント）を受け取る。`docs/10-system-test/` と `docs/11-security-cost/` は skill が作るため写さない。製品で置いた `bootstrap/newrelic.tf`（「New Relic の準備」の 5-4）は、名指しで写さないため残る
+- 3: `bootstrap/` はファイルを名指しで写す。ディレクトリごと写すと、製品で置いた `bootstrap/backend.tf` が消える（`git restore --source` は雛形に無いファイルを消す）。段階 7 の時点の雛形から作ったリポジトリも、この 3 で段階 8 の分（`bootstrap/`、`envs/`、`modules/`、`.tflint.hcl`、workflow の `apply.yml`・`deploy.yml`）を受け取る。段階 9 の前の雛形から作ったリポジトリも、同じく段階 9 の分（`observability/`、構成規約、workflow の New Relic の値とブラウザの値）を受け取る。段階 10 の前の雛形から作ったリポジトリも、同じく段階 10 の分（workflow の `system-test.yml`、構成規約の「k6 のスクリプトの決まり（段階 10）」）を受け取る。段階 11 の前の雛形から作ったリポジトリも、同じく段階 11 の分（workflow の `ci.yml` の `security-scan` と `apply.yml` の push の対象の `controls/`、ruleset `main` の必須チェックの `security-scan`、構成規約の `controls/` と「脆弱性スキャンの除外（段階 11）」、`.tflint.hcl` のコメント）を受け取る。段階 12 の前の雛形から作ったリポジトリも、同じく段階 12 の分（workflow の `deploy.yml` の `run-name`、構成規約の `docs/12-release/`）を受け取る。`docs/10-system-test/`、`docs/11-security-cost/`、`docs/12-release/` は skill が作るため写さない。製品で置いた `bootstrap/newrelic.tf`（「New Relic の準備」の 5-4）は、名指しで写さないため残る
 - 3: `controls/.gitkeep` は写さない。`controls/` は workflow `apply` の push の対象で、製品に無いファイルを写すと、追従の PR のマージで中身の無い apply の実行（環境ごとの plan と承認待ち）が起きる（段階 9 の `observability/.gitkeep` で起きた）。`controls/` は 11-6 が最初のモジュールを足すときにでき、無くても `iac-check`、`security-scan`、workflow `apply` は動く（部品 `terraform-check` と `trivy-scan` は無いディレクトリを検査しない）
 - 3: `bootstrap/` を既に apply した後に写したら、`bootstrap/` で `terraform plan` を実行し、変更の内容を確かめてから apply する（所有者が行う）
-- 3: 写した `.github/rulesets/main.json` の必須チェックが変わったら、ruleset を適用し直す（ruleset の ID は `gh api repos/<組織>/<製品>-infra/rulesets --jq '.[] | select(.name == "main") | .id'`、適用は `gh api -X PUT repos/<組織>/<製品>-infra/rulesets/<ID> --input .github/rulesets/main.json`）。適用し直すのは所有者で、追従の PR のマージの後に行う（先に適用すると、その job を持たない workflow の PR が、報告されない必須チェックを待って止まる）。段階 11 の分を写すと `security-scan` が足される
+- 3: 写した `.github/rulesets/main.json` の必須チェックが変わったら、ruleset を適用し直す（ruleset の ID は `gh api repos/<組織>/<製品>-infra/rulesets --jq '.[] | select(.name == "main") | .id'`、適用は `gh api -X PUT repos/<組織>/<製品>-infra/rulesets/<ID> --input .github/rulesets/main.json`）。適用し直すのは所有者で、追従の PR のマージの後に行う（先に適用すると、その job を持たない workflow の PR が、報告されない必須チェックを待って止まる）。段階 11 の分を写すと `security-scan` が足される。段階 12 の分は必須チェックを変えない
+- 3: 段階 12 の 12-3 の前に、`deploy.yml` の `run-name` を写した追従の PR をマージしておく。12-3 は、写した後に起動したデプロイの実行だけを読める（前の実行の名前は `deploy` のまま）
 - 製品の README は写さない。手順の写しを持つ製品は、追従の PR のマージの後に、README を「製品リポジトリの作り方」の 5 の形に直す PR を別に出す（追従の PR は配布物と雛形から写すファイルだけを変える）
 - 雛形（template-infra）自身も同じ手順で更新する。ただし 3（雛形から写す）と 5・6（how-to の 5〜9）は行わない。写す元が雛形自身で、雛形は段階の成果物と作業ブランチを持たないため
 
