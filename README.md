@@ -223,6 +223,7 @@ PR の種類（[`reference/process/gates.md`](./.ccsdd/docs/reference/process/ga
   - 製品のコードとその依存は、認証情報も `id-token: write` も持たない `build-fe` と `build-be` だけで動かす。配布物は artifact（`fe-<コミット>`、`be-<コミット>`。保持 1 日）でデプロイの job へ渡す
   - `check` は、environment を参照する job より前に、手入力の環境の名前を確かめる（存在しない名前の environment を参照すると、GitHub は保護の無い environment を作る）
   - ロールバックは、前に成功した実行を Re-run all jobs で再実行する。元の実行のコミットの入力記録を読み直し、ビルドからやり直すため、artifact の保持期限を過ぎていても動く。Re-run failed jobs は使わない（成功したビルドの job が再実行されず、期限切れの artifact を取り出せない）
+  - BE のホストを入れ替えた apply の後（段階 9 などでユーザーデータを変えたとき）も、8-8 の稼働記録のデプロイの実行を Re-run all jobs で再実行して承認し、job `smoke` の成功を確かめる。入れ替えたホストは配布物を持たない。8-8 のデプロイの実行から 30 日を過ぎたとき、または 8-8 のデプロイの後にデプロイの workflow が読む出力を足した・変えたときは、再実行でなく、8-7 から新しいデプロイの実行でやり直す（`CLAUDE.md` の「BE のホストのライセンスキー」、[`.ccsdd/docs/reference/process/stages/stage-08.md`](./.ccsdd/docs/reference/process/stages/stage-08.md) の「デプロイ」）
   - 配る先の出力の名前は `CLAUDE.md` の「デプロイの workflow が読む出力」
   - `build-fe` は、BE の URL を `VITE_API_BASE_URL`、ブラウザエージェントの値（段階 9）を `VITE_NEW_RELIC_APPLICATION_ID`・`VITE_NEW_RELIC_LICENSE_KEY` でビルドに渡す。ブラウザの出力を宣言していない環境（段階 9 の前）では、ブラウザの 2 つを渡さない
   - リリース（段階 12）: GATE-12 の判定の PR のマージの後に、所有者が 12-1 のリリース計画の「手順」のとおりに起動し、`deploy-fe` と `deploy-be` の承認待ちを build の job の結果を確かめてから承認する。12-3 の skill は、main の実行のうち実行の名前が `deploy <計画の範囲の環境>` のものを読んで記録する（`run-name` の無い workflow では実行の名前が `deploy` だけで、見つからない）。判定の PR のマージより前の実行はリリースとして読まない

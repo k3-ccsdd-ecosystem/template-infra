@@ -71,7 +71,11 @@
 - Terraform はパラメータを作らず、値を読むデータソース（`aws_ssm_parameter`）を使わない（state に値を入れない。core の L336）
 - BE のホストは、ユニット `app` の起動の前に root でパラメータを読み（インスタンスのロールで `aws ssm get-parameter --with-decryption`）、`/run` の下の root だけが読めるファイル（mode `0600`）に `NEW_RELIC_LICENSE_KEY=<値>` を書き、`app` の `EnvironmentFile=` で渡す。`/run` は再起動で消えるため、起動のたびに読み直す
 - インスタンスのロールに、そのパラメータの ARN だけに絞った `ssm:GetParameter` を足す
-- 起動の形（`--import newrelic/esm-loader.mjs`、`NEW_RELIC_APP_NAME`、ログの転送）と apply の順は、`.ccsdd/docs/reference/process/stages/stage-09.md` の「計装の分担」にある
+- ユニット `app` の起動の引数は `--import newrelic/esm-loader.mjs -r newrelic` にする（`node --import newrelic/esm-loader.mjs -r newrelic dist/server.js`）。`--import` はモジュールの読み込みのフックを登録するだけで、エージェントの本体は `-r newrelic` がアプリより先に読み込む（core の L383）
+- BE のホストの `aws_instance` に `user_data_replace_on_change = true` を置き、ユーザーデータ（ユニットを作る）が変わったらホストを入れ替える。既定では `user_data` の変更は停止と起動で反映され、ユーザーデータは初回の起動でだけ実行されるため、ユニットの変更が届かない。BE のデータ用のボリュームの `aws_volume_attachment` に `stop_instance_before_detaching = true` を置く。入れ替えでボリュームを古いホストから切り離し、マウントしたままの切り離しは止まることがある（core の L384）
+- ホストを入れ替える apply の後は、入れ替えたホストが配布物を持たないため、所有者が 8-8 の稼働記録のデプロイの実行を再実行（Re-run all jobs）して承認する。(a) 8-8 のデプロイの実行から 30 日を過ぎた、(b) 8-8 のデプロイの後に、デプロイの workflow が読む出力を足した・変えた、のどちらかに当たるときは、再実行でなく、8-7 から新しいデプロイの実行でやり直し、8-8 を記録し直して段階 8 を再判定する（core の L385）
+- BE のホストの Node.js は 24.20.0 以上にする。24.15.0〜24.19.0 と 26.0.0〜26.7.0 は、エージェントの読み込みで異常終了する（core の L386）
+- 起動の形（`NEW_RELIC_APP_NAME`、ログの転送）と、ユーザーデータを変える Issue の apply の順は、`.ccsdd/docs/reference/process/stages/stage-09.md` の「計装の分担」にある
 
 ### デプロイの workflow が読む出力
 
@@ -91,7 +95,7 @@
 - 8-2 の「疎通の確認」の表の「URL の出力」には、この表の URL の出力（`fe_url`、`be_url`）を書く
 - ブラウザの 2 つの出力は、両方を宣言するか、どちらも宣言しない。宣言しない環境（段階 9 の前）では、`build-fe` はこの 2 つの環境変数を渡さず、fe はブラウザエージェントを初期化しない（template-fe の構成規約）
 - ブラウザの値に New Relic のアカウント ID（`accountID`）と `trustKey` を含めない。ブラウザエージェントはこの 2 つが無くても初期化でき、無いと AJAX の分散トレーシングのヘッダーが付かないだけ。ブラウザの値は公開の配信物に入る（core の L336）
-- BE のインスタンスは、Systems Manager の管理対象（SSM Agent と `AmazonSSMManagedInstanceCore`）、AWS CLI、Node.js 24、`be_artifact_bucket_name` の読み取りの権限、systemd のユニット `app`（作業ディレクトリ `/opt/app/current`、起動 `node dist/server.js`、設定値 `PORT`・`CORS_ORIGIN`・`DATABASE_PATH`）を持つ。データベースのファイルは `/opt/app/releases/` の外に置く
+- BE のインスタンスは、Systems Manager の管理対象（SSM Agent と `AmazonSSMManagedInstanceCore`）、AWS CLI、Node.js 24（24.20.0 以上。「BE のホストのライセンスキー」）、`be_artifact_bucket_name` の読み取りの権限、systemd のユニット `app`（作業ディレクトリ `/opt/app/current`、起動 `node dist/server.js`、設定値 `PORT`・`CORS_ORIGIN`・`DATABASE_PATH`）を持つ。データベースのファイルは `/opt/app/releases/` の外に置く
 - デプロイは、配布物を `/opt/app/releases/<コミット>/` に展開し、`/opt/app/current` を向け替えて `app` を再起動する（actions の部品 `deploy-ec2-ssm`）
 - `be_url` は秘密でない値にする（アカウント ID を含めない）。job `read-outputs` が job の出力で `build-fe` へ渡し、伏せた値を含む出力は渡らない
 - BE の配布物は、x86_64 の runner で依存を入れて作る。インスタンスの CPU の種類が違うと、ネイティブの依存を含む配布物は動かない

@@ -15,6 +15,7 @@ template-infra の段階 7〜12 の分の構築で、管理リポジトリの決
 7. 段階 10 の雛形
 8. 段階 11 の雛形
 9. 段階 12 の雛形
+10. 段階 9 の縦断で直した構成規約
 
 表の「関連」は関係する上位の決定、「見直し」は決定を見直す時期。理由は各表の下に番号ごとに書く。
 
@@ -133,3 +134,11 @@ template-infra の段階 7〜12 の分の構築で、管理リポジトリの決
 
 - TI30: 段階 12 のデプロイと疎通は段階 8 の workflow `deploy` と部品のまま行う（core の L382）。`docs/12-release/` と `deploy.yml` は `envs/`、`modules/`、`observability/`、`controls/` の外にあり、成果物と workflow だけの main への push で workflow `apply` は動かない（TI14 と同じ）
 - TI31: core の skill（`ccsdd-pipeline` の 12-3）は、`gh run list` の実行の名前（`displayTitle`）が `deploy <計画の範囲の環境>` の実行をリリースの実施として読む。`gh run view` の項目は手動の起動の入力を持たないため、環境を実行の名前に入れる（TI23 と同じ）。雛形は環境を持たず `deploy.yml` を起動しないため、式を展開した値が実行の名前に出ることは、製品の最初のリリースのデプロイの実行で確かめる（core の段階 12 の「実装で確かめること」）
+
+## 10. 段階 9 の縦断で直した構成規約
+
+| # | 決定 | 関連 | 見直し |
+|---|---|---|---|
+| TI32 | 構成規約の「BE のホストのライセンスキー」に、ユニット `app` の起動の引数 `--import newrelic/esm-loader.mjs -r newrelic`、BE のホストの `aws_instance` の `user_data_replace_on_change = true`、BE のデータ用のボリュームの `aws_volume_attachment` の `stop_instance_before_detaching = true`、入れ替えの後のデプロイの実行の再実行と再実行できないときのやり直し、BE のホストの Node.js 24.20.0 以上を書く。README のデプロイの workflow の再実行の用途に、入れ替えの後の再実行を足す。workflow とコードは変えない | L383、L384、L385、L386、TI20 | core の L383〜L386 を見直したとき |
+
+- TI32: 雛形は BE のホストのモジュールを持たず、製品の 8-6 と 9-6 が構成規約に従って書くため、構成規約で決める。入れ替えの後のデプロイは既存の workflow `deploy` の再実行で行い、workflow を変えない
