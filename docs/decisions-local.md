@@ -1,6 +1,6 @@
 # template-infra の暫定決定
 
-template-infra の段階 7〜11 の分の構築で、管理リポジトリの決定事項（D 系）、core の暫定決定（core の `docs/explanation/decisions-local.md`、L 系。雛形の中身は L283、L304、L342、L355、L370）、template-be の暫定決定（TB 系）に書かれていない部分を埋めた暫定の決定。拒否・変更する場合は、該当する番号を挙げて管理リポジトリの Issue に積む。
+template-infra の段階 7〜12 の分の構築で、管理リポジトリの決定事項（D 系）、core の暫定決定（core の `docs/explanation/decisions-local.md`、L 系。雛形の中身は L283、L304、L342、L355、L370、L382）、template-be の暫定決定（TB 系）に書かれていない部分を埋めた暫定の決定。拒否・変更する場合は、該当する番号を挙げて管理リポジトリの Issue に積む。
 
 この文書は、GitHub のテンプレートから作った製品リポジトリにもコピーされる。製品リポジトリでは消してよい。
 
@@ -14,6 +14,7 @@ template-infra の段階 7〜11 の分の構築で、管理リポジトリの決
 6. 段階 9 の雛形
 7. 段階 10 の雛形
 8. 段階 11 の雛形
+9. 段階 12 の雛形
 
 表の「関連」は関係する上位の決定、「見直し」は決定を見直す時期。理由は各表の下に番号ごとに書く。
 
@@ -122,3 +123,13 @@ template-infra の段階 7〜11 の分の構築で、管理リポジトリの決
 - TI27: TI17・TI22 と同じく、段階ごとに雛形の範囲と部品の版を広げる。`docs/11-security-cost/` と `.trivyignore.yaml` は `envs/`、`modules/`、`observability/`、`controls/` の外にあり、成果物と除外だけの main への push で apply の承認待ちが残らない（TI14 と同じ）
 - TI28: job に environment、`id-token: write`、AWS の認証、secret を持たせない（core の L358。Trivy の 2026-03 の供給網の事故を受け、盗まれる秘密の無い job でだけ動かす）。部品は `github.token` も使わない。入力の既定は core の L370 の値と同じで、製品ごとに変える値が無い。`gates/gate-11.md` が無い間は失敗にしないため、段階 7〜10 の PR は指摘で止まらない。雛形そのもの（入力記録も `*.tf` も無い）では、対象なしで合格する
 - TI29: 雛形の main への `controls/.gitkeep` の push は workflow `apply` を動かすが、雛形には環境（`envs/` の下の `*.tf`）が無く、job `environments` だけが動いて `plan` と `apply` は skipped になる（段階 9 の `observability/.gitkeep` の push の実行で、job `environments` が success、`plan`・`apply` が skipped）。AWS の認証も承認待ちも起きない。テンプレートから作った直後の製品も環境を持たないため同じ。環境を持つ製品で `controls/.gitkeep` を新しく写すと、追従の PR のマージで、差分の無い plan と承認待ちの apply の実行が起きる（段階 9 の `observability/.gitkeep` で起きた）。`controls/` が無くても、部品 `terraform-check` と `trivy-scan` は無いディレクトリを検査せず、CI と apply は動く。製品の `controls/` は 11-6 が最初のモジュールを足すときにできる
+
+## 9. 段階 12 の雛形
+
+| # | 決定 | 関連 | 見直し |
+|---|---|---|---|
+| TI30 | 段階 12 で TI1 を広げ、`docs/12-release/` を足す。CI、ruleset、`apply.yml` の push の対象、actions の部品の版は変えない | L382、TI1 | 段階 12 の縦断の後 |
+| TI31 | `deploy.yml` の `run-name` は `deploy <環境>`（`deploy ${{ inputs.environment }}`）にする。job、step、入力、`concurrency` は変えない | L378、L382 | core の skill が実行の見分け方を変えたとき |
+
+- TI30: 段階 12 のデプロイと疎通は段階 8 の workflow `deploy` と部品のまま行う（core の L382）。`docs/12-release/` と `deploy.yml` は `envs/`、`modules/`、`observability/`、`controls/` の外にあり、成果物と workflow だけの main への push で workflow `apply` は動かない（TI14 と同じ）
+- TI31: core の skill（`ccsdd-pipeline` の 12-3）は、`gh run list` の実行の名前（`displayTitle`）が `deploy <計画の範囲の環境>` の実行をリリースの実施として読む。`gh run view` の項目は手動の起動の入力を持たないため、環境を実行の名前に入れる（TI23 と同じ）。雛形は環境を持たず `deploy.yml` を起動しないため、式を展開した値が実行の名前に出ることは、製品の最初のリリースのデプロイの実行で確かめる（core の段階 12 の「実装で確かめること」）

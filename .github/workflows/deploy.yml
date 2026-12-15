@@ -1,4 +1,5 @@
 name: deploy
+run-name: deploy ${{ inputs.environment }}
 
 # 7-2 の入力記録（docs/07-nfr/inputs.md）で固定した fe と be のコミットをビルドし、IaC の出力の置き先に配って、疎通を確かめる
 # （.ccsdd/docs/reference/process/stages/stage-08.md の「デプロイ」）。所有者が手動で起動し、deploy-fe と deploy-be の environment の承認で止まる

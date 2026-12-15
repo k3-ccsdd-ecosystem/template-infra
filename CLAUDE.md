@@ -1,6 +1,6 @@
 # 構成規約（infra）
 
-この infra リポジトリの成果物と IaC コードの置き場と書き方、雛形と core が持つファイル。段階 7〜11 の skill は、この規約の置き場に書く。
+この infra リポジトリの成果物と IaC コードの置き場と書き方、雛形と core が持つファイル。段階 7〜12 の skill は、この規約の置き場に書く。
 
 ## 1. 層とディレクトリ
 
@@ -12,6 +12,7 @@
 | `docs/10-system-test/` | 段階 10 の成果物（入力記録 `inputs.md`、`integration.md`、`load.md`、`integration-results.md`、`load-results.md`、`defects.md`）と試験のスクリプト（`integration.js`、`load/TST-<n>.js`） |
 | `docs/11-security-cost/` | 段階 11 の成果物（`threats.md`、`countermeasures.md`、`cost.md`、`decisions.md`、`requests.md`、`retest.md`、`evaluation.md`） |
 | `.trivyignore.yaml` | 脆弱性スキャンの除外（11-4。「脆弱性スキャンの除外（段階 11）」） |
+| `docs/12-release/` | 段階 12 の成果物（リリース計画 `plan.md`、リリース記録 `release-record.md`） |
 | `gates/` | 判定記録（`gate-<n>.md`）と機械チェックの結果 |
 | `envs/<環境>/` | 環境ごとの Terraform のルートモジュール（backend、provider、版の制約、`.terraform.lock.hcl`、モジュールの呼び出し、出力） |
 | `modules/<モジュール>/` | 一緒に作り一緒に変えるリソースのまとまり（8-1 のリソース一覧の「モジュール」） |
@@ -26,6 +27,7 @@
 - `observability/<モジュール>/` は、`envs/<環境>/` から `module` で呼ぶ（別の root にせず、同じ state に入れる）。`modules/` の直下は 8-1 のリソース一覧と照合するため、監視のモジュールを `modules/` に置かない（core の L335）
 - 11-6 の実装ループは `controls/`、`envs/`、段階 8・9 のモジュール（`modules/`、`observability/`。既存のリソースの設定を変える対策の分だけ）を変える。`bootstrap/` と `.github/workflows/` は変えない。`.trivyignore.yaml` は 11-4 が書く
 - `controls/<モジュール>/` は、`envs/<環境>/` から `module` で呼ぶ（同じ root と同じ state）。`modules/` と `observability/` の直下は段階 8・9 の成果物と照合するため、段階 11 の新しいリソースを置かない（core の L363）。`controls/` が無くても CI、apply、脆弱性スキャンは動く（段階 11 の前の雛形から作ったリポジトリは、追従で `controls/.gitkeep` を写さず、11-6 が最初のモジュールを足すときに `controls/` ができる。README の「core への追従」）
+- 12-1・12-3 は `docs/12-release/` だけを変える。デプロイは所有者が起動・承認する workflow `deploy` が行い、12-3 は実行の名前 `deploy <環境>` で実行を見分けて結果を読む（core の L378）
 
 ## 2. Terraform の書き方
 
