@@ -65,6 +65,14 @@
 - `alert_email` は通知先のメールアドレス。`alert_test_thresholds` は発報試験でしきい値を一時的に変える値で、各アラート条件のしきい値を `lookup(var.alert_test_thresholds, "ALT-<n>", <アラート一覧のしきい値>)` にする（コードを変えずに試験する。core の L338）
 - 変数を宣言していないリポジトリ（段階 9 の前）では、Terraform は `TF_VAR_` の環境変数を読まず、plan は変わらない
 
+### アラート条件の作り方（段階 9）
+
+- 各 `newrelic_nrql_alert_condition` は、集計の窓（`aggregation_window`）を 9-3 のアラート一覧の「評価の窓」の秒数にし、しきい値の期間（`critical.threshold_duration`）を同じ値、`threshold_occurrences = "all"` にする（1 つの窓で判定する）。データの無い集計の窓はしきい値の期間のタイマーを戻すため、既定の 60 秒の窓を並べると、データが 1 分ごとに届かない計測元で発報しない（core の L387）
+- 集計の方法は、すべての条件で `aggregation_method = "event_timer"` にし、集計のタイマー（`aggregation_timer`）を評価の窓の秒数にする（1200 を超えるときは 1200）。計測元ごとに方法を分けない（core の L387）
+- NRQL は 9-2 の SLI 定義の「計測方法」から作り、SLI と同じ値を返す範囲で形が違ってよい
+  - 件数を数える条件は、対象を選ぶ条件だけを `WHERE` に置き、数える条件を `filter(count(*), WHERE …)` に入れる（例: `SELECT filter(count(*), WHERE result != 'SUCCESS') FROM SyntheticCheck WHERE monitorName = '<名前>'`）。`count()` は一致が無い窓で 0 を返さず、条件が回復しない（core の L388）
+  - SLI の NRQL が期間（`SINCE`）で値の意味を決めているとき（例: 当月の累計）は、`SINCE` を外した窓の中の合計に置き換えず、同じ値を返すイベントを使う。当月のデータ取り込み量は `SELECT latest(GigabytesIngested) FROM NrMTDConsumption WHERE productLine = 'DataPlatform'`（core の L389）
+
 ### BE のホストのライセンスキー（段階 9）
 
 - ライセンスキー（APM と Infrastructure エージェント用）は、所有者が SSM Parameter Store の SecureString `/newrelic/license-key` に置く。パラメータ名は BE のホストのモジュールのコード（`locals`）に書く
