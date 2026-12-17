@@ -105,6 +105,7 @@
 - ブラウザの 2 つの出力は、両方を宣言するか、どちらも宣言しない。宣言しない環境（段階 9 の前）では、`build-fe` はこの 2 つの環境変数を渡さず、fe はブラウザエージェントを初期化しない（template-fe の構成規約）
 - ブラウザの値に New Relic のアカウント ID（`accountID`）と `trustKey` を含めない。ブラウザエージェントはこの 2 つが無くても初期化でき、無いと AJAX の分散トレーシングのヘッダーが付かないだけ。ブラウザの値は公開の配信物に入る（core の L336）
 - BE のインスタンスは、Systems Manager の管理対象（SSM Agent と `AmazonSSMManagedInstanceCore`）、AWS CLI、Node.js 24（24.20.0 以上。「BE のホストのライセンスキー」）、`be_artifact_bucket_name` の読み取りの権限、systemd のユニット `app`（作業ディレクトリ `/opt/app/current`、起動 `node dist/server.js`、設定値 `PORT`・`CORS_ORIGIN`・`DATABASE_PATH`）を持つ。データベースのファイルは `/opt/app/releases/` の外に置く
+- BE のインスタンスの `aws_instance` に `lifecycle { ignore_changes = [ami] }` を置き、作った後の AMI の変化ではホストを入れ替えない。AMI を最新の AMI を指す公開のパラメータから取ると、新しい AMI の公開の後の関係の無い apply でホストが入れ替わり、デプロイの実行の再実行まで BE が止まる。ホストを作るとき（ユーザーデータの変更で入れ替えるときを含む）は、その時点の設定の AMI で作られる（core の L392）
 - デプロイは、配布物を `/opt/app/releases/<コミット>/` に展開し、`/opt/app/current` を向け替えて `app` を再起動する（actions の部品 `deploy-ec2-ssm`）
 - `be_url` は秘密でない値にする（アカウント ID を含めない）。job `read-outputs` が job の出力で `build-fe` へ渡し、伏せた値を含む出力は渡らない
 - BE の配布物は、x86_64 の runner で依存を入れて作る。インスタンスの CPU の種類が違うと、ネイティブの依存を含む配布物は動かない
