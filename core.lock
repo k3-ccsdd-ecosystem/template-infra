@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "type": "infra",
   "source": "git@github.com:k3-ccsdd-ecosystem/core.git",
-  "ref": "main",
-  "commit": "9501f547c74d3b95273249b05fc5905c5e586012",
-  "syncedAt": "2026-12-16T03:57:24.413Z",
+  "ref": "398777eb0f700b395279e2c5006e9dafcccb7b84",
+  "commit": "398777eb0f700b395279e2c5006e9dafcccb7b84",
+  "syncedAt": "2026-12-17T13:47:02.612Z",
   "files": [
     {
       "path": ".ccsdd/docs/how-to/common.md",
@@ -134,7 +134,7 @@
     {
       "path": ".ccsdd/docs/reference/process/stages/stage-09.md",
       "source": "docs/reference/process/stages/stage-09.md",
-      "sha256": "fcfa094235f190e0bdab2778c2a9e6989ba07e8318889f775f29544a0f6ea406"
+      "sha256": "a1293c59d3e466b3a797571ca68338fc6ce460c854f8494429ec59d383be8dcc"
     },
     {
       "path": ".ccsdd/docs/reference/process/stages/stage-10.md",
@@ -415,7 +415,7 @@
     {
       "path": ".claude/agents/reviewer.md",
       "source": "claude/agents/reviewer.md",
-      "sha256": "490dd917c2ce248d0e970e98d3767b865197aec91d00ace1df78c04803c34e40"
+      "sha256": "18736794a1abb02fd01a7ac8123e3fbb4fc336964f9e606b7bc1722b2fdd33f1"
     },
     {
       "path": ".claude/rules/commands.md",
@@ -470,7 +470,7 @@
     {
       "path": ".claude/skills/ccsdd-implement/SKILL.md",
       "source": "claude/skills/ccsdd-implement/SKILL.md",
-      "sha256": "7230e3390e603b7be7d6969e6f62c193c9ad11e669f3301051e8693bf7c19835"
+      "sha256": "2bb253a842b70d9c04a38495a99561e5565d6b152746f357ac6864761b869e95"
     },
     {
       "path": ".claude/skills/ccsdd-infra-design/SKILL.md",

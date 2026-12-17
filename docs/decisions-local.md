@@ -141,6 +141,8 @@ template-infra の段階 7〜12 の分の構築で、管理リポジトリの決
 |---|---|---|---|
 | TI32 | 構成規約の「BE のホストのライセンスキー」に、ユニット `app` の起動の引数 `--import newrelic/esm-loader.mjs -r newrelic`、BE のホストの `aws_instance` の `user_data_replace_on_change = true`、BE のデータ用のボリュームの `aws_volume_attachment` の `stop_instance_before_detaching = true`、入れ替えの後のデプロイの実行の再実行と再実行できないときのやり直し、BE のホストの Node.js 24.20.0 以上を書く。README のデプロイの workflow の再実行の用途に、入れ替えの後の再実行を足す。workflow とコードは変えない | L383、L384、L385、L386、TI20 | core の L383〜L386 を見直したとき |
 | TI33 | 構成規約に「アラート条件の作り方」を足し、`newrelic_nrql_alert_condition` の集計の窓としきい値の期間を評価の窓の秒数、`threshold_occurrences = "all"`、`aggregation_method = "event_timer"`、集計のタイマーを評価の窓の秒数（上限 1200）、件数の `filter(count(*), WHERE …)`、期間で意味が決まる値の同じ値を返すイベントを書く。workflow とコードは変えない | L387、L388、L389 | core の L387〜L389 を見直したとき |
+| TI34 | 構成規約の「アラート条件の作り方」に、`newrelic_alert_policy` の `incident_preference = "PER_CONDITION"` を書く。workflow とコードは変えない | L391、TI33 | core の L391 を見直したとき |
 
 - TI32: 雛形は BE のホストのモジュールを持たず、製品の 8-6 と 9-6 が構成規約に従って書くため、構成規約で決める。入れ替えの後のデプロイは既存の workflow `deploy` の再実行で行い、workflow を変えない
 - TI33: 雛形は監視のモジュールを持たず、製品の 9-6 が構成規約に従ってアラート条件を書くため、構成規約で決める（TI32 と同じ）
+- TI34: 雛形はアラートのポリシーを持たず、製品の 9-6 が構成規約に従って書くため、構成規約で決める（TI33 と同じ）

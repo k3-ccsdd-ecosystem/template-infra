@@ -72,6 +72,7 @@
 - NRQL は 9-2 の SLI 定義の「計測方法」から作り、SLI と同じ値を返す範囲で形が違ってよい
   - 件数を数える条件は、対象を選ぶ条件だけを `WHERE` に置き、数える条件を `filter(count(*), WHERE …)` に入れる（例: `SELECT filter(count(*), WHERE result != 'SUCCESS') FROM SyntheticCheck WHERE monitorName = '<名前>'`）。`count()` は一致が無い窓で 0 を返さず、条件が回復しない（core の L388）
   - SLI の NRQL が期間（`SINCE`）で値の意味を決めているとき（例: 当月の累計）は、`SINCE` を外した窓の中の合計に置き換えず、同じ値を返すイベントを使う。当月のデータ取り込み量は `SELECT latest(GigabytesIngested) FROM NrMTDConsumption WHERE productLine = 'DataPlatform'`（core の L389）
+- アラートのポリシー（`newrelic_alert_policy`）は `incident_preference = "PER_CONDITION"`（1 条件に 1 イシュー）にする。既定の `PER_POLICY` では、1 つのイシューが開いている間に別の条件が発報しても同じイシューに足され、開いたときの通知が届かない。`PER_CONDITION_AND_TARGET` にしない（core の L391）
 
 ### BE のホストのライセンスキー（段階 9）
 
