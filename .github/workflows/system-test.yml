@@ -50,13 +50,13 @@ jobs:
         with:
           persist-credentials: false
       - name: 環境の名前を確かめ、IaC を静的に検査する
-        uses: k3-ccsdd-ecosystem/actions/terraform-check@1860a0a27861da0ce97a7e5ac4160bea6fcfc078
+        uses: k3-ccsdd-ecosystem/actions/terraform-check@2c332db74d1c0705041d4838448c25c124946d05
         with:
           expect-environment: ${{ inputs.environment }}
           github-token: ${{ github.token }}
       - name: 試験のスクリプトの決まりと負荷の上限を検査する（試験は実行しない）
         id: k6
-        uses: k3-ccsdd-ecosystem/actions/k6-run@1860a0a27861da0ce97a7e5ac4160bea6fcfc078
+        uses: k3-ccsdd-ecosystem/actions/k6-run@2c332db74d1c0705041d4838448c25c124946d05
         with:
           mode: check
           test: ${{ inputs.test }}
@@ -83,7 +83,7 @@ jobs:
           mask-aws-account-id: true
       - name: 試験の宛先の FE と BE の URL を読む
         id: read
-        uses: k3-ccsdd-ecosystem/actions/terraform-output@1860a0a27861da0ce97a7e5ac4160bea6fcfc078
+        uses: k3-ccsdd-ecosystem/actions/terraform-output@2c332db74d1c0705041d4838448c25c124946d05
         with:
           environment: ${{ inputs.environment }}
           state-bucket: ${{ secrets.TF_STATE_BUCKET }}
@@ -121,7 +121,7 @@ jobs:
           persist-credentials: false
       - name: job check が検査したファイルで、k6 の試験を実行する
         id: k6
-        uses: k3-ccsdd-ecosystem/actions/k6-run@1860a0a27861da0ce97a7e5ac4160bea6fcfc078
+        uses: k3-ccsdd-ecosystem/actions/k6-run@2c332db74d1c0705041d4838448c25c124946d05
         with:
           mode: run
           test: ${{ inputs.test }}
@@ -155,12 +155,12 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
           mask-aws-account-id: true
       - name: New Relic の User キーを SSM Parameter Store から読み、伏せて NEW_RELIC_API_KEY に入れる
-        uses: k3-ccsdd-ecosystem/actions/ssm-parameter-env@1860a0a27861da0ce97a7e5ac4160bea6fcfc078
+        uses: k3-ccsdd-ecosystem/actions/ssm-parameter-env@2c332db74d1c0705041d4838448c25c124946d05
         with:
           parameter-name: ${{ vars.NEW_RELIC_API_KEY_PARAMETER }}
           env-name: NEW_RELIC_API_KEY
       - name: SLI の NRQL を k6 の実行の時間の範囲で実行し、合格の条件と比べる
-        uses: k3-ccsdd-ecosystem/actions/newrelic-nrql@1860a0a27861da0ce97a7e5ac4160bea6fcfc078
+        uses: k3-ccsdd-ecosystem/actions/newrelic-nrql@2c332db74d1c0705041d4838448c25c124946d05
         env:
           NEW_RELIC_ACCOUNT_ID: ${{ secrets.NEW_RELIC_ACCOUNT_ID }}
         with:

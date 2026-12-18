@@ -34,7 +34,7 @@ jobs:
         with:
           persist-credentials: false
       - name: 環境の名前を確かめ、IaC を静的に検査する
-        uses: k3-ccsdd-ecosystem/actions/terraform-check@1860a0a27861da0ce97a7e5ac4160bea6fcfc078
+        uses: k3-ccsdd-ecosystem/actions/terraform-check@2c332db74d1c0705041d4838448c25c124946d05
         with:
           expect-environment: ${{ inputs.environment }}
           github-token: ${{ github.token }}
@@ -85,7 +85,7 @@ jobs:
           mask-aws-account-id: true
       - name: fe のビルドに渡す BE の URL とブラウザエージェントの値を読む
         id: read
-        uses: k3-ccsdd-ecosystem/actions/terraform-output@1860a0a27861da0ce97a7e5ac4160bea6fcfc078
+        uses: k3-ccsdd-ecosystem/actions/terraform-output@2c332db74d1c0705041d4838448c25c124946d05
         with:
           environment: ${{ inputs.environment }}
           state-bucket: ${{ secrets.TF_STATE_BUCKET }}
@@ -105,7 +105,7 @@ jobs:
           persist-credentials: false
       - name: fe（入力 6-3）をビルドし、artifact に上げる
         id: build
-        uses: k3-ccsdd-ecosystem/actions/build-node@1860a0a27861da0ce97a7e5ac4160bea6fcfc078
+        uses: k3-ccsdd-ecosystem/actions/build-node@2c332db74d1c0705041d4838448c25c124946d05
         with:
           input-id: "6-3"
           name: fe
@@ -130,7 +130,7 @@ jobs:
           persist-credentials: false
       - name: be（入力 5-7）をビルドし、artifact に上げる
         id: build
-        uses: k3-ccsdd-ecosystem/actions/build-node@1860a0a27861da0ce97a7e5ac4160bea6fcfc078
+        uses: k3-ccsdd-ecosystem/actions/build-node@2c332db74d1c0705041d4838448c25c124946d05
         with:
           input-id: "5-7"
           name: be
@@ -155,7 +155,7 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
           mask-aws-account-id: true
       - name: fe の artifact を S3 と CloudFront に配る
-        uses: k3-ccsdd-ecosystem/actions/deploy-static-s3@1860a0a27861da0ce97a7e5ac4160bea6fcfc078
+        uses: k3-ccsdd-ecosystem/actions/deploy-static-s3@2c332db74d1c0705041d4838448c25c124946d05
         with:
           environment: ${{ inputs.environment }}
           state-bucket: ${{ secrets.TF_STATE_BUCKET }}
@@ -180,7 +180,7 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
           mask-aws-account-id: true
       - name: be の artifact を Run Command で EC2 に配る
-        uses: k3-ccsdd-ecosystem/actions/deploy-ec2-ssm@1860a0a27861da0ce97a7e5ac4160bea6fcfc078
+        uses: k3-ccsdd-ecosystem/actions/deploy-ec2-ssm@2c332db74d1c0705041d4838448c25c124946d05
         with:
           environment: ${{ inputs.environment }}
           state-bucket: ${{ secrets.TF_STATE_BUCKET }}
@@ -204,7 +204,7 @@ jobs:
           aws-region: ${{ vars.AWS_REGION }}
           mask-aws-account-id: true
       - name: 8-2 の「疎通の確認」の表の行ごとに確かめる
-        uses: k3-ccsdd-ecosystem/actions/smoke@1860a0a27861da0ce97a7e5ac4160bea6fcfc078
+        uses: k3-ccsdd-ecosystem/actions/smoke@2c332db74d1c0705041d4838448c25c124946d05
         with:
           environment: ${{ inputs.environment }}
           state-bucket: ${{ secrets.TF_STATE_BUCKET }}

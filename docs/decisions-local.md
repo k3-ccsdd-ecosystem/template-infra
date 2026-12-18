@@ -16,6 +16,7 @@ template-infra の段階 7〜12 の分の構築で、管理リポジトリの決
 8. 段階 11 の雛形
 9. 段階 12 の雛形
 10. 段階 9 の縦断で直した構成規約
+11. 段階 9〜12 の縦断で直した apply の workflow
 
 表の「関連」は関係する上位の決定、「見直し」は決定を見直す時期。理由は各表の下に番号ごとに書く。
 
@@ -123,7 +124,7 @@ template-infra の段階 7〜12 の分の構築で、管理リポジトリの決
 
 - TI27: TI17・TI22 と同じく、段階ごとに雛形の範囲と部品の版を広げる。`docs/11-security-cost/` と `.trivyignore.yaml` は `envs/`、`modules/`、`observability/`、`controls/` の外にあり、成果物と除外だけの main への push で apply の承認待ちが残らない（TI14 と同じ）
 - TI28: job に environment、`id-token: write`、AWS の認証、secret を持たせない（core の L358。Trivy の 2026-03 の供給網の事故を受け、盗まれる秘密の無い job でだけ動かす）。部品は `github.token` も使わない。入力の既定は core の L370 の値と同じで、製品ごとに変える値が無い。`gates/gate-11.md` が無い間は失敗にしないため、段階 7〜10 の PR は指摘で止まらない。雛形そのもの（入力記録も `*.tf` も無い）では、対象なしで合格する
-- TI29: 雛形の main への `controls/.gitkeep` の push は workflow `apply` を動かすが、雛形には環境（`envs/` の下の `*.tf`）が無く、job `environments` だけが動いて `plan` と `apply` は skipped になる（段階 9 の `observability/.gitkeep` の push の実行で、job `environments` が success、`plan`・`apply` が skipped）。AWS の認証も承認待ちも起きない。テンプレートから作った直後の製品も環境を持たないため同じ。環境を持つ製品で `controls/.gitkeep` を新しく写すと、追従の PR のマージで、差分の無い plan と承認待ちの apply の実行が起きる（段階 9 の `observability/.gitkeep` で起きた）。`controls/` が無くても、部品 `terraform-check` と `trivy-scan` は無いディレクトリを検査せず、CI と apply は動く。製品の `controls/` は 11-6 が最初のモジュールを足すときにできる
+- TI29: 雛形の main への `controls/.gitkeep` の push は workflow `apply` を動かすが、雛形には環境（`envs/` の下の `*.tf`）が無く、job `environments` だけが動いて `plan` と `apply` は skipped になる（段階 9 の `observability/.gitkeep` の push の実行で、job `environments` が success、`plan`・`apply` が skipped）。AWS の認証も承認待ちも起きない。テンプレートから作った直後の製品も環境を持たないため同じ。環境を持つ製品で `controls/.gitkeep` を新しく写すと、追従の PR のマージで、差分の無い plan の実行が起きる（段階 9 の `observability/.gitkeep` で起きた。変更が無いため job `apply` は動かない。TI36）。`controls/` が無くても、部品 `terraform-check` と `trivy-scan` は無いディレクトリを検査せず、CI と apply は動く。製品の `controls/` は 11-6 が最初のモジュールを足すときにできる
 
 ## 9. 段階 12 の雛形
 
@@ -148,3 +149,13 @@ template-infra の段階 7〜12 の分の構築で、管理リポジトリの決
 - TI33: 雛形は監視のモジュールを持たず、製品の 9-6 が構成規約に従ってアラート条件を書くため、構成規約で決める（TI32 と同じ）
 - TI34: 雛形はアラートのポリシーを持たず、製品の 9-6 が構成規約に従って書くため、構成規約で決める（TI33 と同じ）
 - TI35: 雛形は BE のホストのモジュールを持たず、製品の 8-6 が構成規約に従って書くため、構成規約で決める（TI32 と同じ）。段階 8 から効く決まりのため、段階 9 の「BE のホストのライセンスキー」でなく、BE のインスタンスの項に書く
+
+## 11. 段階 9〜12 の縦断で直した apply の workflow
+
+| # | 決定 | 関連 | 見直し |
+|---|---|---|---|
+| TI36 | TI14 の job の形を改める。`apply.yml` の job `plan` は matrix にせず、job `environments` の全環境を 1 つの job で plan し、部品 `terraform-plan` の出力 `changed-environments`（リソースか出力の変更のある環境の JSON 配列）を job の出力にする。job `apply` は、その一覧が `[]` でないときだけ動き、matrix をその一覧から作り、環境ごとに 1 つずつ environment の承認で止まる。push の起動の条件（paths）、手動の起動、`concurrency`、job の step、secret と変数の渡し方は変えない | L401、TI14、TI18 | core の L401 を見直したとき |
+| TI37 | すべての workflow の actions の部品を、`terraform-plan` に `changed-environments` を足し、`terraform-plan` と `terraform-apply` の plan と apply に `-lock-timeout=5m` を付けた版で呼ぶ | L401、L407、TI22 | core の L407 を見直したとき |
+
+- TI36: 変更の無い環境で承認待ちを作ると、承認の手間が増え、`concurrency` の group `apply` を占めて後のマージの実行を待たせる（core の L401、L326）。job `plan` は environment を持たないため、secret と変数はどの環境でもリポジトリの値になり、matrix をやめても環境ごとに渡る値は変わらない。environment の値（`AWS_APPLY_ROLE_ARN` など）は、environment を持つ job `apply` だけが読む。手動の起動も同じ job を動かすため、変更の無い環境は apply しない（state のロックで失敗した実行は、変更が残っていれば再実行の plan に出る）
+- TI37: 1 つのリポジトリの中の部品は同じ SHA で呼ぶ（TI22）。PR の plan と workflow `apply` の plan と apply は同じ state をロックし、Terraform の既定（`-lock-timeout=0s`）では後から来た方が待たずに失敗する（core の L407）
