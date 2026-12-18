@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "type": "infra",
   "source": "git@github.com:k3-ccsdd-ecosystem/core.git",
-  "ref": "a5d42636273b796d1dc99c09c9adb057d432f34a",
-  "commit": "a5d42636273b796d1dc99c09c9adb057d432f34a",
-  "syncedAt": "2026-12-18T03:07:24.686Z",
+  "ref": "addc79a1f21e4ffce53a8ee95cdc7751b7ee5cad",
+  "commit": "addc79a1f21e4ffce53a8ee95cdc7751b7ee5cad",
+  "syncedAt": "2026-12-18T05:21:27.745Z",
   "files": [
     {
       "path": ".ccsdd/docs/how-to/common.md",
@@ -59,12 +59,12 @@
     {
       "path": ".ccsdd/docs/how-to/stages/stage-10.md",
       "source": "docs/how-to/stages/stage-10.md",
-      "sha256": "81da3dfb4e4d7c740c3eaabd3cea37b422b78deb98b4a9947b28f5dc23868acd"
+      "sha256": "ee0b04dbaa7848a8fe3d8fe2d5485f40ba704f2bef2503bfb27844fed8a935df"
     },
     {
       "path": ".ccsdd/docs/how-to/stages/stage-11.md",
       "source": "docs/how-to/stages/stage-11.md",
-      "sha256": "69d574f2826a992bb44858b3f348c322d049a438dfeda54ef618a6ffd00ca3f3"
+      "sha256": "2f861a7e495ba34e50429f687f1ee20843bb4045524c78b8e860543f427e9fdb"
     },
     {
       "path": ".ccsdd/docs/how-to/stages/stage-12.md",
@@ -139,12 +139,12 @@
     {
       "path": ".ccsdd/docs/reference/process/stages/stage-10.md",
       "source": "docs/reference/process/stages/stage-10.md",
-      "sha256": "ada6c231629e433fac3dc836b5de0984e96d48841cdff29499bdd84e1d40bc67"
+      "sha256": "df98251368c9b75b26cfef5f53c87dda32bb7965ed7d9ff82bf0a16e2932cd0f"
     },
     {
       "path": ".ccsdd/docs/reference/process/stages/stage-11.md",
       "source": "docs/reference/process/stages/stage-11.md",
-      "sha256": "8d8ae9017625591bc12ca7a234fb5fe3cfbcf5e9139a55c4328a4b30c6f83084"
+      "sha256": "2f79cf7f6e3ea786d821bc02058a5efa97c61e1ed31b64f0c8f35dbb970104b3"
     },
     {
       "path": ".ccsdd/docs/reference/process/stages/stage-12.md",
@@ -520,7 +520,7 @@
     {
       "path": ".claude/skills/ccsdd-test-result/SKILL.md",
       "source": "claude/skills/ccsdd-test-result/SKILL.md",
-      "sha256": "9b9f35e77856f63c1fd501e6985c004b25099b777a7fd10bb855e8ccf06b3014"
+      "sha256": "c32930f0a6f8cd8059cc2f18cb969fc00235f74b3e978940f02e6495661266e8"
     }
   ]
 }
