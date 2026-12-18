@@ -1,6 +1,8 @@
 name: apply
 
 # main へのマージの後に、環境ごとに plan を出し、environment の承認者が承認した job だけが apply する（.ccsdd/docs/reference/process/stages/stage-08.md の「plan と apply」）
+# job apply は、plan にリソースか出力の変更がある環境でだけ動く。変更の無い環境は承認待ちにならない（core の L401）
+# plan と apply は、state のロックが取れなければ 5 分まで待つ（部品の -lock-timeout=5m。core の L407）
 # 承認する人は、同じ実行の job plan の出力（ログと Summary）を確かめてから承認する。environment のデプロイできるブランチは main に限る
 # job apply は承認の後に plan し直して apply するため、承認した plan と適用する内容は、その間の AWS 側の変更でずれうる（apply の同時実行はしない）。ずれは job apply の Summary で確かめる
 # 手順は actions の部品 terraform-check・terraform-plan・terraform-apply にある（https://github.com/k3-ccsdd-ecosystem/actions）
@@ -37,19 +39,19 @@ jobs:
           persist-credentials: false
       - name: 環境の一覧と IaC の静的検査
         id: check
-        uses: k3-ccsdd-ecosystem/actions/terraform-check@1860a0a27861da0ce97a7e5ac4160bea6fcfc078
+        uses: k3-ccsdd-ecosystem/actions/terraform-check@2c332db74d1c0705041d4838448c25c124946d05
         with:
           github-token: ${{ github.token }}
 
+  # 全環境を 1 つの job で plan し、変更（リソースか出力）のある環境の一覧（JSON 配列）を job apply へ渡す（core の L401）
+  # environment を持たないため、secret と変数はどの環境でもリポジトリの値になる（環境ごとの matrix にしても同じ値）
   plan:
     name: plan
     needs: environments
     if: github.ref == 'refs/heads/main' && needs.environments.outputs.environments != '[]'
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: true
-      matrix:
-        environment: ${{ fromJSON(needs.environments.outputs.environments) }}
+    outputs:
+      changed-environments: ${{ steps.plan.outputs.changed-environments || '[]' }}
     permissions:
       contents: read
       id-token: write
@@ -87,26 +89,28 @@ jobs:
           printf 'NEW_RELIC_ACCOUNT_ID=%s\nNEW_RELIC_REGION=%s\n' "$ACCOUNT_ID" "$REGION" >> "$GITHUB_ENV"
       - name: New Relic の User キーを SSM Parameter Store から読み、伏せて NEW_RELIC_API_KEY に入れる
         if: vars.NEW_RELIC_API_KEY_PARAMETER != ''
-        uses: k3-ccsdd-ecosystem/actions/ssm-parameter-env@1860a0a27861da0ce97a7e5ac4160bea6fcfc078
+        uses: k3-ccsdd-ecosystem/actions/ssm-parameter-env@2c332db74d1c0705041d4838448c25c124946d05
         with:
           parameter-name: ${{ vars.NEW_RELIC_API_KEY_PARAMETER }}
           env-name: NEW_RELIC_API_KEY
-      - name: 承認の前に見る plan を出す
-        uses: k3-ccsdd-ecosystem/actions/terraform-plan@1860a0a27861da0ce97a7e5ac4160bea6fcfc078
+      - name: 承認の前に見る plan を出し、変更のある環境の一覧を作る
+        id: plan
+        uses: k3-ccsdd-ecosystem/actions/terraform-plan@2c332db74d1c0705041d4838448c25c124946d05
         with:
-          environments: ${{ matrix.environment }}
+          environments: ${{ join(fromJSON(needs.environments.outputs.environments), ' ') }}
           state-bucket: ${{ secrets.TF_STATE_BUCKET }}
 
+  # 変更のある環境だけを、environment（環境の名前）の承認の後に 1 つずつ apply する。一覧が空なら動かない（core の L401）
   apply:
     name: apply
-    needs: [environments, plan]
-    if: github.ref == 'refs/heads/main' && needs.environments.outputs.environments != '[]'
+    needs: plan
+    if: github.ref == 'refs/heads/main' && needs.plan.outputs.changed-environments != '[]'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: true
       max-parallel: 1
       matrix:
-        environment: ${{ fromJSON(needs.environments.outputs.environments) }}
+        environment: ${{ fromJSON(needs.plan.outputs.changed-environments) }}
     environment: ${{ matrix.environment }}
     permissions:
       contents: read
@@ -143,12 +147,12 @@ jobs:
           printf 'NEW_RELIC_ACCOUNT_ID=%s\nNEW_RELIC_REGION=%s\n' "$ACCOUNT_ID" "$REGION" >> "$GITHUB_ENV"
       - name: New Relic の User キーを SSM Parameter Store から読み、伏せて NEW_RELIC_API_KEY に入れる
         if: vars.NEW_RELIC_API_KEY_PARAMETER != ''
-        uses: k3-ccsdd-ecosystem/actions/ssm-parameter-env@1860a0a27861da0ce97a7e5ac4160bea6fcfc078
+        uses: k3-ccsdd-ecosystem/actions/ssm-parameter-env@2c332db74d1c0705041d4838448c25c124946d05
         with:
           parameter-name: ${{ vars.NEW_RELIC_API_KEY_PARAMETER }}
           env-name: NEW_RELIC_API_KEY
       - name: plan のファイルを作って apply する
-        uses: k3-ccsdd-ecosystem/actions/terraform-apply@1860a0a27861da0ce97a7e5ac4160bea6fcfc078
+        uses: k3-ccsdd-ecosystem/actions/terraform-apply@2c332db74d1c0705041d4838448c25c124946d05
         with:
           environment: ${{ matrix.environment }}
           state-bucket: ${{ secrets.TF_STATE_BUCKET }}
