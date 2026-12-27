@@ -538,8 +538,7 @@ core を更新したとき、または雛形の CI が呼ぶ actions の部品�
 
    ```bash
    git fetch origin main
-   git ls-remote --heads origin chore/sync-core              # 何も出さなければ、リモートに前の追従の作業ブランチは無い
-   git switch --no-track -C chore/sync-core origin/main      # -C: 手元に前の作業ブランチが残っていても、リモートの main の最新から作り直す
+   git switch --no-track -C chore/sync-core origin/main   # -C: 手元に前の作業ブランチが残っていても作り直す
    ```
 
 2. core のクローンで配布スクリプトを実行する。雛形の種類（infra）は `core.lock` から読むので、`--type` は付けない:
@@ -582,14 +581,16 @@ core を更新したとき、または雛形の CI が呼ぶ actions の部品�
    bash .ccsdd/scripts/run-stage.sh <n> <判定の小項目 ID> "契機: core への追従 <4 の PR の URL>"
    ```
 
+- 1: 4 で作業ブランチの push が拒否されたら（リモートに前の追従の作業ブランチが残っている）、進めずに所有者に報告する
 - `core-lock` は `core.lock` の版の sync-core で照合する。`.github/workflows/` は、core を雛形と同じ版以降に配り直してから写す
-- 1: `git ls-remote` が 1 行を出したら（リモートに前の追従の作業ブランチがある）、3 行目の代わりに `git fetch origin chore/sync-core`、`git switch --no-track -C chore/sync-core FETCH_HEAD`、`git merge --no-edit origin/main` を順に実行して、リモートの作業ブランチに main を取り込み、2 へ進む
-  - その後の 4 で、変わったファイルが無ければ、コミットせずに進む
-  - `gh pr list --head chore/sync-core --state open --json number` が番号を出したら、PR を作らずに push し、その PR の題と本文を新しい core の版に直す（`gh pr edit <番号> --title "chore: core を <core のコミットの先頭 7 桁> に追従" --body-file <本文のファイル>`）
 - 3: `bootstrap/` はファイルを名指しで写す。ディレクトリごと写すと、製品で置いた `bootstrap/backend.tf` が消える（`git restore --source` は雛形に無いファイルを消す）。段階 7 の時点の雛形から作ったリポジトリも、この 3 で段階 8 の分（`bootstrap/`、`envs/`、`modules/`、`.tflint.hcl`、workflow の `apply.yml`・`deploy.yml`）を受け取る。段階 9 の前の雛形から作ったリポジトリも、同じく段階 9 の分（`observability/`、構成規約、workflow の New Relic の値とブラウザの値）を受け取る。段階 10 の前の雛形から作ったリポジトリも、同じく段階 10 の分（workflow の `system-test.yml`、構成規約の「k6 のスクリプトの決まり（段階 10）」）を受け取る。段階 11 の前の雛形から作ったリポジトリも、同じく段階 11 の分（workflow の `ci.yml` の `security-scan` と `apply.yml` の push の対象の `controls/`、ruleset `main` の必須チェックの `security-scan`、構成規約の `controls/` と「脆弱性スキャンの除外（段階 11）」、`.tflint.hcl` のコメント）を受け取る。段階 12 の前の雛形から作ったリポジトリも、同じく段階 12 の分（workflow の `deploy.yml` の `run-name`、構成規約の `docs/12-release/`）を受け取る。`docs/10-system-test/`、`docs/11-security-cost/`、`docs/12-release/` は skill が作るため写さない。製品で置いた `bootstrap/newrelic.tf`（「New Relic の準備」の 5-4）は、名指しで写さないため残る
 - 3: `controls/.gitkeep` は写さない。`controls/` は workflow `apply` の push の対象で、製品に無いファイルを写すと、追従の PR のマージで中身の無い apply の実行（全環境の plan。変更が無いため job `apply` は動かない）が起きる（段階 9 の `observability/.gitkeep` で起きた）。`controls/` は 11-6 が最初のモジュールを足すときにでき、無くても `iac-check`、`security-scan`、workflow `apply` は動く（部品 `terraform-check` と `trivy-scan` は無いディレクトリを検査しない）
 - 3: `bootstrap/` を既に apply した後に写したら、`bootstrap/` で `terraform plan` を実行し、変更の内容を確かめてから apply する（所有者が行う）
-- 3: 写した `.github/rulesets/` の定義（`main.json`、`stage.json`）が変わったら、ruleset を適用し直す（ruleset の ID は `gh api 'repos/<組織>/<製品>-infra/rulesets?includes_parents=false' --jq '.[] | [.id, .name] | @tsv'` の、名前が定義のファイルの名前（`main`、`stage`）と同じ行の ID。適用は `gh api -X PUT repos/<組織>/<製品>-infra/rulesets/<ID> --input .github/rulesets/<名前>.json`）。適用し直すのは所有者で、追従の PR のマージの後に行う（先に適用すると、その job を持たない workflow の PR が、報告されない必須チェックを待って止まる）。段階 11 の分を写すと `main.json` の必須チェックに `security-scan` が足される。段階 12 の分は必須チェックを変えない
+- 3: 写した `.github/rulesets/` の定義（`main.json`、`stage.json`）が変わったら、所有者が、追従の PR のマージの後に、ruleset を適用し直す
+  - ruleset の ID: `gh api 'repos/<組織>/<製品>-infra/rulesets?includes_parents=false' --jq '.[] | [.id, .name] | @tsv'` の、名前が定義のファイルの名前（`main`、`stage`）と同じ行の ID
+  - 適用: `gh api -X PUT repos/<組織>/<製品>-infra/rulesets/<ID> --input .github/rulesets/<名前>.json`
+  - 追従の PR のマージの前に適用すると、その job を持たない workflow の PR が、報告されない必須チェックを待って止まる
+  - 段階 11 の分を写すと `main.json` の必須チェックに `security-scan` が足される。段階 12 の分は必須チェックを変えない
 - 3: 段階 12 の 12-3 の前に、`deploy.yml` の `run-name` を写した追従の PR をマージしておく。12-3 は、写した後に起動したデプロイの実行だけを読める（前の実行の名前は `deploy` のまま）
 - 製品の README は写さない。手順の写しを持つ製品は、追従の PR のマージの後に、README を「製品リポジトリの作り方」の 5 の形に直す PR を別に出す（追従の PR は配布物と雛形から写すファイルだけを変える）
 - 雛形（template-infra）自身も同じ手順で更新する。ただし 3（雛形から写す）と 5・6（how-to の 5〜9）は行わない。写す元が雛形自身で、雛形は段階の成果物と作業ブランチを持たないため
