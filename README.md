@@ -589,7 +589,7 @@ core を更新したとき、または雛形の CI が呼ぶ actions の部品�
 - 3: 写した `.github/rulesets/` の定義（`main.json`、`stage.json`）が変わったら、所有者が、追従の PR のマージの後に、ruleset を適用し直す
   - ruleset の ID: `gh api 'repos/<組織>/<製品>-infra/rulesets?includes_parents=false' --jq '.[] | [.id, .name] | @tsv'` の、名前が定義のファイルの名前（`main`、`stage`）と同じ行の ID
   - 適用: `gh api -X PUT repos/<組織>/<製品>-infra/rulesets/<ID> --input .github/rulesets/<名前>.json`
-  - 追従の PR のマージの前に適用すると、その job を持たない workflow の PR が、報告されない必須チェックを待って止まる
+  - 追従の PR のマージの前に適用すると、足した必須チェックの job を持たない workflow の PR が、報告されない必須チェックを待って止まる
   - 段階 11 の分を写すと `main.json` の必須チェックに `security-scan` が足される。段階 12 の分は必須チェックを変えない
 - 3: 段階 12 の 12-3 の前に、`deploy.yml` の `run-name` を写した追従の PR をマージしておく。12-3 は、写した後に起動したデプロイの実行だけを読める（前の実行の名前は `deploy` のまま）
 - 製品の README は写さない。手順の写しを持つ製品は、追従の PR のマージの後に、README を「製品リポジトリの作り方」の 5 の形に直す PR を別に出す（追従の PR は配布物と雛形から写すファイルだけを変える）
