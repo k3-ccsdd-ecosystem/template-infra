@@ -82,7 +82,7 @@ CCSDD エコシステム（Claude Code を前提にしたスペック駆動開�
    ```
 
 5. 雛形から複製された LICENSE と docs/decisions-local.md を消し（`git rm LICENSE docs/decisions-local.md`）、README.md を製品の README に書き換える
-6. 雛形の core が最新かを確かめる。2 つのコミットが違えば core が雛形より新しいので、「core への追従」の 2 と 4 の照合のコマンドで core の main を配り直す（TI6）:
+6. 雛形の core が最新かを確かめる。2 つのコミットが違えば core が雛形より新しいので、「core への追従」の 2 と 4 の照合のコマンドで core の main を配り直す（TI6）。2 の `<版の core のコミット>` には、下のコマンドの 2 行目が出す core の main の先端（40 桁）を渡す:
 
    ```bash
    grep '"commit"' core.lock
@@ -532,7 +532,7 @@ aws ssm get-command-invocation --command-id "$CMD" --instance-id "$INSTANCE" --q
 
 ## 6. core への追従
 
-core を更新したとき、または雛形の CI が呼ぶ actions の部品の版を上げたとき、作った製品リポジトリごとに行う。雛形を更新しても、既に作った製品リポジトリには届かない。手順と確かめ方は [`.ccsdd/docs/how-to/common.md`](./.ccsdd/docs/how-to/common.md) の「core への追従」、決まりは [`.ccsdd/docs/reference/process/common.md`](./.ccsdd/docs/reference/process/common.md) の「core への追従」にある。この節は、その手順の番号ごとに、infra で使うコマンドと写すファイルを示す。
+公開した版（core の [変更履歴](https://github.com/k3-ccsdd-ecosystem/core/blob/main/docs/reference/ecosystem/changelog.md) の 1 件）に上げるとき、製品の spec リポジトリの更新の Issue に書いた版で、上げる製品リポジトリごとに行う。版には、core の配布物と、雛形の変更（雛形の CI が呼ぶ actions の部品の版を含む）が入る。雛形を更新しても、既に作った製品リポジトリには届かない。手順と確かめ方（更新の Issue を作る入口と、閉じる出口を含む）は [`.ccsdd/docs/how-to/common.md`](./.ccsdd/docs/how-to/common.md) の「core への追従」、決まりは [`.ccsdd/docs/reference/process/common.md`](./.ccsdd/docs/reference/process/common.md) の「core への追従」にある。この節は、その手順の番号ごとに、infra で使うコマンドと写すファイルを示す。
 
 1. 追従の作業ブランチを作る:
 
@@ -541,24 +541,24 @@ core を更新したとき、または雛形の CI が呼ぶ actions の部品�
    git switch --no-track -C chore/sync-core origin/main   # -C: 手元に前の作業ブランチが残っていても作り直す
    ```
 
-2. core のクローンで配布スクリプトを実行する。雛形の種類（infra）は `core.lock` から読むので、`--type` は付けない:
+2. core のクローンで、更新の Issue に書いた版の core のコミット（40 桁）を表示し、同じコミットを渡して配布スクリプトを実行する。雛形の種類（infra）は `core.lock` から読むので、`--type` は付けない:
 
    ```bash
-   git switch main
-   git pull --ff-only origin main
-   scripts/sync-core.sh --target <製品リポジトリのパス> --ref main
+   git fetch origin
+   git switch --detach <版の core のコミット>   # 配布スクリプトも、版のものを使う
+   scripts/sync-core.sh --target <製品リポジトリのパス> --ref <版の core のコミット>
    ```
 
-3. 雛形から写すファイルを写す。写すのは、「ディレクトリとファイル」で変更のしかたが「雛形に合わせる」のパスのすべて:
+3. 雛形から写すファイルを、更新の Issue に書いた版の template-infra のコミット（40 桁）から写す。写すのは、「ディレクトリとファイル」で変更のしかたが「雛形に合わせる」のパスのすべて:
 
    ```bash
-   git fetch https://github.com/k3-ccsdd-ecosystem/template-infra main
+   git fetch https://github.com/k3-ccsdd-ecosystem/template-infra <版の template-infra のコミット>   # 40 桁。先頭 7 桁では取れない
    git restore --source=FETCH_HEAD --staged --worktree -- CLAUDE.md .gitignore .gitattributes .tflint.hcl .github/workflows .github/rulesets envs/.gitkeep modules/.gitkeep observability/.gitkeep
    git restore --source=FETCH_HEAD --staged --worktree -- bootstrap/versions.tf bootstrap/variables.tf bootstrap/main.tf bootstrap/state.tf bootstrap/iam.tf bootstrap/budget.tf bootstrap/outputs.tf bootstrap/backend.tf.example bootstrap/terraform.tfvars.example bootstrap/.terraform.lock.hcl
    git status --short   # 雛形と違っていたファイルだけが出る
    ```
 
-4. 配布物を照合してコミットし、PR を作ってマージする。PR の本文に書く事項（core の前の版と新しい版、写した雛形のファイルと雛形のコミット）は、how-to の「core への追従」の 4 の注記にある。照合は、製品リポジトリで `git add .ccsdd .claude core.lock` を実行してから、core のクローンで行う:
+4. 配布物を照合してコミットし、PR を作ってマージする。PR の本文に書く事項（core の前の版と新しい版、写した雛形のファイル、写す元の雛形の 40 桁のコミット）は、how-to の「core への追従」の 4 の注記にある。照合は、製品リポジトリで `git add .ccsdd .claude core.lock` を実行してから、core のクローンで行う:
 
    ```bash
    scripts/sync-core.sh --target <製品リポジトリのパス> --check   # 不一致 0 件
@@ -593,7 +593,7 @@ core を更新したとき、または雛形の CI が呼ぶ actions の部品�
   - 段階 11 の分を写すと `main.json` の必須チェックに `security-scan` が足される。段階 12 の分は必須チェックを変えない
 - 3: 段階 12 の 12-3 の前に、`deploy.yml` の `run-name` を写した追従の PR をマージしておく。12-3 は、写した後に起動したデプロイの実行だけを読める（前の実行の名前は `deploy` のまま）
 - 製品の README は写さない。手順の写しを持つ製品は、追従の PR のマージの後に、README を「製品リポジトリの作り方」の 5 の形に直す PR を別に出す（追従の PR は配布物と雛形から写すファイルだけを変える）
-- 雛形（template-infra）自身も同じ手順で更新する。ただし 3（雛形から写す）と 5・6（how-to の 5〜9）は行わない。写す元が雛形自身で、雛形は段階の成果物と作業ブランチを持たないため
+- 雛形（template-infra）自身も同じ手順で更新する。ただし、更新の Issue は作らず、2 の `<版の core のコミット>` には [core の保守の「版の公開」](https://github.com/k3-ccsdd-ecosystem/core/blob/main/docs/how-to/maintain.md) で決まる core のコミットを渡し、3（雛形から写す）と 5・6（how-to の 5〜9）は行わない。写す元が雛形自身で、雛形は段階の成果物と作業ブランチを持たないため
 
 ## 7. ライセンス
 
