@@ -532,7 +532,7 @@ aws ssm get-command-invocation --command-id "$CMD" --instance-id "$INSTANCE" --q
 
 ## 6. core への追従
 
-公開した版（core の [変更履歴](https://github.com/k3-ccsdd-ecosystem/core/blob/main/docs/reference/ecosystem/changelog.md) の 1 件）に上げるとき、製品の spec リポジトリの更新の Issue に書いた版で、作った製品リポジトリごとに行う。版には、core の配布物と、雛形の変更（雛形の CI が呼ぶ actions の部品の版を含む）が入る。雛形を更新しても、既に作った製品リポジトリには届かない。手順と確かめ方（更新の Issue を作る入口と、閉じる出口を含む）は [`.ccsdd/docs/how-to/common.md`](./.ccsdd/docs/how-to/common.md) の「core への追従」、決まりは [`.ccsdd/docs/reference/process/common.md`](./.ccsdd/docs/reference/process/common.md) の「core への追従」にある。この節は、その手順の番号ごとに、infra で使うコマンドと写すファイルを示す。
+公開した版（core の [変更履歴](https://github.com/k3-ccsdd-ecosystem/core/blob/main/docs/reference/ecosystem/changelog.md) の 1 件）に上げるとき、製品の spec リポジトリの更新の Issue に書いた版で、上げる製品リポジトリごとに行う。版には、core の配布物と、雛形の変更（雛形の CI が呼ぶ actions の部品の版を含む）が入る。雛形を更新しても、既に作った製品リポジトリには届かない。手順と確かめ方（更新の Issue を作る入口と、閉じる出口を含む）は [`.ccsdd/docs/how-to/common.md`](./.ccsdd/docs/how-to/common.md) の「core への追従」、決まりは [`.ccsdd/docs/reference/process/common.md`](./.ccsdd/docs/reference/process/common.md) の「core への追従」にある。この節は、その手順の番号ごとに、infra で使うコマンドと写すファイルを示す。
 
 1. 追従の作業ブランチを作る:
 
