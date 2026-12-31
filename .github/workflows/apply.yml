@@ -39,7 +39,7 @@ jobs:
           persist-credentials: false
       - name: 環境の一覧と IaC の静的検査
         id: check
-        uses: k3-ccsdd-ecosystem/actions/terraform-check@c54cddcb8cafbf475c0ea69757c801f9e7382c7e
+        uses: k3-ccsdd-ecosystem/actions/terraform-check@089bea47408b6503bb1f8a1511d585cfcfd6fa9b
         with:
           github-token: ${{ github.token }}
 
@@ -89,13 +89,13 @@ jobs:
           printf 'NEW_RELIC_ACCOUNT_ID=%s\nNEW_RELIC_REGION=%s\n' "$ACCOUNT_ID" "$REGION" >> "$GITHUB_ENV"
       - name: New Relic の User キーを SSM Parameter Store から読み、伏せて NEW_RELIC_API_KEY に入れる
         if: vars.NEW_RELIC_API_KEY_PARAMETER != ''
-        uses: k3-ccsdd-ecosystem/actions/ssm-parameter-env@c54cddcb8cafbf475c0ea69757c801f9e7382c7e
+        uses: k3-ccsdd-ecosystem/actions/ssm-parameter-env@089bea47408b6503bb1f8a1511d585cfcfd6fa9b
         with:
           parameter-name: ${{ vars.NEW_RELIC_API_KEY_PARAMETER }}
           env-name: NEW_RELIC_API_KEY
       - name: 承認の前に見る plan を出し、変更のある環境の一覧を作る
         id: plan
-        uses: k3-ccsdd-ecosystem/actions/terraform-plan@c54cddcb8cafbf475c0ea69757c801f9e7382c7e
+        uses: k3-ccsdd-ecosystem/actions/terraform-plan@089bea47408b6503bb1f8a1511d585cfcfd6fa9b
         with:
           environments: ${{ join(fromJSON(needs.environments.outputs.environments), ' ') }}
           state-bucket: ${{ secrets.TF_STATE_BUCKET }}
@@ -147,12 +147,12 @@ jobs:
           printf 'NEW_RELIC_ACCOUNT_ID=%s\nNEW_RELIC_REGION=%s\n' "$ACCOUNT_ID" "$REGION" >> "$GITHUB_ENV"
       - name: New Relic の User キーを SSM Parameter Store から読み、伏せて NEW_RELIC_API_KEY に入れる
         if: vars.NEW_RELIC_API_KEY_PARAMETER != ''
-        uses: k3-ccsdd-ecosystem/actions/ssm-parameter-env@c54cddcb8cafbf475c0ea69757c801f9e7382c7e
+        uses: k3-ccsdd-ecosystem/actions/ssm-parameter-env@089bea47408b6503bb1f8a1511d585cfcfd6fa9b
         with:
           parameter-name: ${{ vars.NEW_RELIC_API_KEY_PARAMETER }}
           env-name: NEW_RELIC_API_KEY
       - name: plan のファイルを作って apply する
-        uses: k3-ccsdd-ecosystem/actions/terraform-apply@c54cddcb8cafbf475c0ea69757c801f9e7382c7e
+        uses: k3-ccsdd-ecosystem/actions/terraform-apply@089bea47408b6503bb1f8a1511d585cfcfd6fa9b
         with:
           environment: ${{ matrix.environment }}
           state-bucket: ${{ secrets.TF_STATE_BUCKET }}
