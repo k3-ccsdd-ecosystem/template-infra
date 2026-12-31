@@ -3,7 +3,8 @@ name: apply
 # main へのマージの後に、環境ごとに plan を出し、environment の承認者が承認した job だけが apply する（.ccsdd/docs/reference/process/stages/stage-08.md の「plan と apply」）
 # job apply は、plan にリソースか出力の変更がある環境でだけ動く。変更の無い環境は承認待ちにならない（core の L401）
 # plan と apply は、state のロックが取れなければ 5 分まで待つ（部品の -lock-timeout=5m。core の L407）
-# 承認する人は、同じ実行の job plan の出力（ログと Summary）を確かめてから承認する。environment のデプロイできるブランチは main に限る
+# 承認する人は、同じ実行の job plan の Summary（件数、操作、アドレス、置き換えの理由の属性の名前）を確かめてから承認する。Terraform の出力と値は
+# 実行のログに出ない（core の L510）。属性の値の差分は、マージした PR のコードの差分で確かめる。environment のデプロイできるブランチは main に限る
 # job apply は承認の後に plan し直して apply するため、承認した plan と適用する内容は、その間の AWS 側の変更でずれうる（apply の同時実行はしない）。ずれは job apply の Summary で確かめる
 # 手順は actions の部品 terraform-check・terraform-plan・terraform-apply にある（https://github.com/k3-ccsdd-ecosystem/actions）
 on:

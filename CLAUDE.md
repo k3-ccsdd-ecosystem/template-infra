@@ -82,6 +82,7 @@
 - インスタンスのロールに、そのパラメータの ARN だけに絞った `ssm:GetParameter` を足す
 - ユニット `app` の起動の引数は `--import newrelic/esm-loader.mjs -r newrelic` にする（`node --import newrelic/esm-loader.mjs -r newrelic dist/server.js`）。`--import` はモジュールの読み込みのフックを登録するだけで、エージェントの本体は `-r newrelic` がアプリより先に読み込む（core の L383）
 - BE のホストの `aws_instance` に `user_data_replace_on_change = true` を置き、ユーザーデータ（ユニットを作る）が変わったらホストを入れ替える。既定では `user_data` の変更は停止と起動で反映され、ユーザーデータは初回の起動でだけ実行されるため、ユニットの変更が届かない。BE のデータ用のボリュームの `aws_volume_attachment` に `stop_instance_before_detaching = true` を置く。入れ替えでボリュームを古いホストから切り離し、マウントしたままの切り離しは止まることがある（core の L384）
+- BE のデータ用のボリューム（`aws_ebs_volume`）の `availability_zone` は、BE のサブネットの AZ（ネットワークのモジュールの出力か `data "aws_subnet"`）から取り、`aws_instance` の属性（`aws_instance.<名前>.availability_zone`）から取らない。ホストを入れ替える plan では、ホストの属性が apply まで決まらず、ボリュームも置き換え（データの消失）になる（core の L509）
 - ホストを入れ替える apply の後は、入れ替えたホストが配布物を持たないため、所有者が 8-8 の稼働記録のデプロイの実行を再実行（Re-run all jobs）して承認する。(a) 8-8 のデプロイの実行から 30 日を過ぎた、(b) 8-8 のデプロイの後に、デプロイの workflow が読む出力を足した・変えた、のどちらかに当たるときは、再実行でなく、8-7 から新しいデプロイの実行でやり直し、8-8 を記録し直して段階 8 を再判定する（core の L385）
 - BE のホストの Node.js は 24.20.0 以上にする。24.15.0〜24.19.0 と 26.0.0〜26.7.0 は、エージェントの読み込みで異常終了する（core の L386）
 - 起動の形（`NEW_RELIC_APP_NAME`、ログの転送）と、ユーザーデータを変える Issue の apply の順は、`.ccsdd/docs/reference/process/stages/stage-09.md` の「計装の分担」にある
