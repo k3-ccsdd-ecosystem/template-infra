@@ -127,6 +127,10 @@
 - 合否: 要求と check にタグ `tst`（値は `TST` の ID）を付け、`options.thresholds` に `checks{tst:<ID>}` の `rate==1` を置く
 - `handleSummary` を使わない（語も書かない）。結果は部品が k6 の終了コードと要約から読む
 - executor: `integration.js` は `shared-iterations` か `per-vu-iterations` で 1 VU・1 反復。`load/TST-<n>.js` は 1 つのシナリオだけで、`constant-arrival-rate` か `shared-iterations`。`load/TST-<n>.js` は `http_reqs` に `count<=<総リクエスト数の上限>` と `abortOnFail: true` のしきい値を置く
+- ブラウザのシナリオ: 計測の NRQL の `FROM` が New Relic のブラウザエージェントのイベント（`PageView`、`PageViewTiming`、`PageAction`、`BrowserInteraction`、`AjaxRequest`、`JavaScriptError`、`UserAction`）の SLI の `load/TST-<n>.js` は、scenario の options に `browser: { type: 'chromium' }` を置く
+  - 反復ごとに、`k6/browser` で `__ENV.FE_URL` の画面を開き、その後に、タグ `tst` を付けた目印の `k6/http` の要求を 1 回送る。ブラウザの要求には、タグ `tst` が付かない
+  - 画面の表示と目印の要求の応答を、タグ `tst` を付けた check で確かめる
+  - ブラウザの要求は `http_reqs` に入らないので、反復の数と目印の要求の数の和を `load.md` の「上限」の総リクエスト数以下にする。この和と、スクリプトがこの形かは、部品 `k6-run` が検査しない
 - 時間: `load/TST-<n>.js` は `duration`（`shared-iterations` では `maxDuration`）と `gracefulStop` を明示し、その和を `load.md` の「上限」の時間以下にする（省くと既定の `gracefulStop` 30 秒と `maxDuration` 10 分が足される）
 - データ: 作るデータの名前にマーカー `ccsdd-test <RUN_ID>` を含め、作ったデータに対して相対で確かめ、終わりに作ったデータだけを消す。消す操作が契約（4-5）に無ければ残し、シナリオの「確かめること」（負荷試験は「負荷」）に書く
 - 手元で k6 を実行しない（配布する settings が拒否する）。検査は job `check` が行う
